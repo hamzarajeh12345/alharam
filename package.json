@@ -1,0 +1,33 @@
+{
+  "name": "alharam",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/api",
+    "apps/captain",
+    "apps/admin",
+    "apps/customer"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace @alharam/api",
+    "dev:captain": "npm run dev --workspace @alharam/captain",
+    "dev:admin": "npm run dev --workspace @alharam/admin",
+    "dev:customer": "npm run dev --workspace @alharam/customer",
+    "build:api": "npm run build --workspace @alharam/api",
+    "build:captain": "npm run build --workspace @alharam/captain",
+    "build:admin": "npm run build --workspace @alharam/admin",
+    "build:customer": "npm run build --workspace @alharam/customer",
+    "db:generate": "prisma generate --schema apps/api/prisma/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema apps/api/prisma/schema.prisma",
+    "db:seed": "tsx apps/api/prisma/seed.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "overrides": {},
+  "dependencies": {
+    "deepmerge-ts": "8.0.2",
+    "effect": "3.22.5"
+  }
+}

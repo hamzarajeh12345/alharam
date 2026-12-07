@@ -1,0 +1,374 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum CaptainStatus {
+  PENDING_PROFILE
+  ACTIVE
+  SUSPENDED
+}
+
+/// Whether a captain mostly posts orders (producer) or takes them (consumer); set by the admin.
+enum CaptainAccountType {
+  PRODUCER
+  CONSUMER
+}
+
+enum CaptainAccountRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum BookingOptionKind {
+  ADDON
+  FIELD
+}
+
+enum TopUpStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum LedgerType {
+  CREDIT
+  ORDER_COMMISSION
+  RIDER_COMMISSION
+  GROUP_FLOOR
+  ADJUSTMENT
+}
+
+enum JobCategory {
+  ORDER
+  RIDER
+  MIXED
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  CHARGED
+  REJECTED
+  CANCELED
+}
+
+enum ReplyStatus {
+  PENDING
+  PROCESSING
+  CHARGED
+  REJECTED
+  CANCELED
+}
+
+enum WebhookEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+}
+
+model Captain {
+  id             String         @id @default(cuid())
+  phone          String         @unique
+  passwordHash   String
+  tokenVersion   Int            @default(0)
+  fullName       String?
+  status         CaptainStatus  @default(PENDING_PROFILE)
+  balanceFils    Int            @default(0)
+  /// Set when the system removed the captain from the WhatsApp group; they are added back once eligible again.
+  removedFromGroupAt DateTime?
+  /// Never removed from the WhatsApp group: set by the admin, or automatically when someone adds them back by hand.
+  groupRemovalExempt Boolean   @default(false)
+  /// The e-wallet or CliQ number withdrawals are paid to, entered by the captain.
+  payoutAccount  String?
+  accountType    CaptainAccountType?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  ledgerEntries  LedgerEntry[]
+  replies        WhatsAppReply[]
+  disputes       StatementDispute[]
+  topUpRequests  TopUpRequest[]
+  withdrawalRequests WithdrawalRequest[]
+}
+
+model CaptainAccountRequest {
+  id         String                       @id @default(cuid())
+  fullName   String
+  phone      String
+  status     CaptainAccountRequestStatus  @default(PENDING)
+  createdAt  DateTime                     @default(now())
+  reviewedAt DateTime?
+
+  @@index([status, createdAt])
+  @@index([phone, status])
+}
+
+model Admin {
+  id           String   @id @default(cuid())
+  phone        String?  @unique
+  passwordHash String
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AppSettings {
+  id                       String   @id @default("default")
+  groupFloorFils           Int      @default(0)
+  riderCommissionPerFiveFils Int     @default(750)
+  orderCommissionPerFiveFils Int    @default(1000)
+  /// When on, members whose account is not active or whose balance is 0 are removed from the WhatsApp group.
+  groupRemovalEnabled      Boolean  @default(false)
+  updatedAt                DateTime @updatedAt
+}
+
+model BookingCustomer {
+  id                  String    @id @default(cuid())
+  phone               String    @unique
+  passwordHash        String
+  tokenVersion        Int       @default(0)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  bookings            Booking[]
+}
+
+model BookingSettings {
+  id                    String   @id @default("default")
+  basePriceFils         Int      @default(0)
+  rearSeatPriceFils     Int      @default(0)
+  whatsappNumber        String   @default("")
+  updatedAt             DateTime @updatedAt
+}
+
+model BookingLocation {
+  id        String   @id @default(cuid())
+  name      String
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([active, sortOrder])
+}
+
+model BookingOption {
+  id        String            @id @default(cuid())
+  label     String
+  kind      BookingOptionKind @default(ADDON)
+  priceFils Int               @default(0)
+  required  Boolean           @default(false)
+  active    Boolean           @default(true)
+  sortOrder Int               @default(0)
+  createdAt DateTime          @default(now())
+
+  @@index([active, sortOrder])
+}
+
+model Booking {
+  id                     String          @id @default(cuid())
+  customerId             String
+  customerPhone          String
+  pickupLocation         String
+  pickupAddress          String
+  pickupLatitude         Float?
+  pickupLongitude        Float?
+  destinationLocation    String
+  destinationAddress     String
+  destinationLatitude    Float?
+  destinationLongitude   Float?
+  passengerCount         Int
+  rearSeat               Boolean         @default(false)
+  selections             Json
+  totalPriceFils         Int
+  createdAt              DateTime        @default(now())
+  customer               BookingCustomer @relation(fields: [customerId], references: [id])
+
+  @@index([createdAt])
+  @@index([customerId, createdAt])
+}
+
+model LedgerEntry {
+  id             String     @id @default(cuid())
+  captainId      String
+  type           LedgerType
+  amountFils     Int
+  balanceAfterFils Int
+  description    String
+  reference      String?
+  idempotencyKey String?    @unique
+  createdAt      DateTime   @default(now())
+  captain        Captain    @relation(fields: [captainId], references: [id])
+
+  @@index([captainId, createdAt])
+}
+
+model WhatsAppJob {
+  id                String       @id @default(cuid())
+  groupId           String
+  sourceMessageId   String
+  sourceSenderPhone String?
+  /// The order as the owner wrote it in the group, shown on account statements.
+  sourceText        String?
+  priceDinars       Int
+  riderPriceDinars  Int           @default(0)
+  orderPriceDinars  Int           @default(0)
+  category          JobCategory
+  commissionFils    Int
+  riderCommissionFils Int         @default(0)
+  orderCommissionFils Int         @default(0)
+  status            JobStatus    @default(PENDING)
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  replies           WhatsAppReply[]
+  disputes          StatementDispute[]
+
+  @@unique([groupId, sourceMessageId])
+  @@index([status, createdAt])
+}
+
+model WhatsAppReply {
+  id             String       @id @default(cuid())
+  messageId      String       @unique
+  senderPhone    String
+  jobId          String
+  captainId      String?
+  body           String
+  status         ReplyStatus   @default(PENDING)
+  approvedAt     DateTime?
+  approvedByPhone String?
+  likeRemovedAt  DateTime?
+  createdAt      DateTime     @default(now())
+  job            WhatsAppJob  @relation(fields: [jobId], references: [id])
+  captain        Captain?     @relation(fields: [captainId], references: [id])
+}
+
+model WhatsAppWebhookEvent {
+  id             String             @id @default(cuid())
+  eventId        String             @unique
+  payload        Json
+  status         WebhookEventStatus @default(PENDING)
+  attempts       Int                @default(0)
+  nextAttemptAt  DateTime           @default(now())
+  lockedAt       DateTime?
+  lastError      String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status, nextAttemptAt, createdAt])
+}
+
+/// Group messages seen by the WhatsApp link, kept for 3 days so missed orders, replies and likes can be recovered
+/// and messages can be deleted after a restart.
+model WhatsAppMessage {
+  id          String   @id
+  participant String
+  timestamp   Int
+  record      Json
+  isDeleted   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([timestamp])
+}
+
+model PaymentMethod {
+  id          String   @id @default(cuid())
+  label       String
+  details     String
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model WithdrawalRequest {
+  id          String       @id @default(cuid())
+  captainId   String
+  amountFils  Int
+  /// The captain's e-wallet or CliQ number at the time of the request.
+  payoutAccount String?
+  status      TopUpStatus  @default(PENDING)
+  createdAt   DateTime     @default(now())
+  reviewedAt  DateTime?
+  captain     Captain      @relation(fields: [captainId], references: [id])
+
+  @@index([status, createdAt])
+}
+
+model TopUpRequest {
+  id          String       @id @default(cuid())
+  captainId   String
+  amountFils  Int
+  receiptData Bytes?       @db.ByteA
+  receiptMimeType String?
+  status      TopUpStatus  @default(PENDING)
+  createdAt   DateTime     @default(now())
+  reviewedAt  DateTime?
+  captain     Captain      @relation(fields: [captainId], references: [id])
+
+  @@index([status, createdAt])
+}
+
+model WeeklyFloorCharge {
+  id          String   @id @default(cuid())
+  weekKey     String   @unique
+  completedAt DateTime @default(now())
+}
+
+model MaintenanceRun {
+  id          String   @id
+  completedAt DateTime @default(now())
+}
+
+model WhatsAppAuthKey {
+  id        String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+/// Written by database triggers: every account created, changed or deleted, and every ledger entry deleted,
+/// including changes made directly in the database. Rows are never changed.
+model CaptainAuditLog {
+  id              String   @id
+  captainId       String
+  phone           String
+  action          String
+  oldStatus       String?
+  newStatus       String?
+  fullName        String?
+  details         Json?
+  snapshot        Json?
+  dbUser          String?
+  applicationName String?
+  createdAt       DateTime @default(now())
+
+  @@index([phone, createdAt])
+  @@index([captainId, createdAt])
+}
+
+enum DisputeStatus {
+  OPEN
+  ACCEPTED
+  REJECTED
+}
+
+/// A captain's objection to an order on their statement, reviewed by the admin.
+model StatementDispute {
+  id         String        @id @default(cuid())
+  captainId  String
+  jobId      String
+  reason     String
+  status     DisputeStatus @default(OPEN)
+  adminNote  String?
+  createdAt  DateTime      @default(now())
+  resolvedAt DateTime?
+  captain    Captain       @relation(fields: [captainId], references: [id])
+  job        WhatsAppJob   @relation(fields: [jobId], references: [id])
+
+  @@unique([captainId, jobId])
+  @@index([status, createdAt])
+}

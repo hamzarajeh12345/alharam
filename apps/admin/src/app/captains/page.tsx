@@ -1,0 +1,280 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { ArrowUpLeft, CircleDollarSign, KeyRound, RefreshCw, UserRoundPlus, Wallet } from "lucide-react";
+import { accountTypeLabel, AdminFrame, api, LoginRequired, matchesCaptain, money, statusLabel, useAdminToken, type Captain } from "../admin-kit";
+import { amountInput } from "../amount";
+import { CaptainWeekSheet, WeeklyStatements, type AllCaptainsWeek } from "../statement";
+
+// Every captain in one list; "إدارة الكابتن" opens that captain's top-up form, account statement and account actions.
+
+type AdjustAction = "credit" | "debit" | "debit_all";
+type CaptainTab = "available" | "inactive" | "removed";
+
+export default function CaptainsPage() {
+  const { token, missing } = useAdminToken();
+  const [captains, setCaptains] = useState<Captain[]>([]);
+  const [query, setQuery] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<CaptainTab>("available");
+
+  const load = useCallback(async (authToken: string) => {
+    setCaptains(await api<Captain[]>("/admin/captains", authToken));
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    void load(token).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "تعذر تحميل الكباتن."));
+  }, [token, load]);
+
+  if (missing) return <LoginRequired />;
+
+  async function perform(action: () => Promise<string>) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setNotice(await action());
+      await load(token);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر تنفيذ العملية.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const available = captains.filter((captain) => captain.status === "ACTIVE" && captain.inGroup === true);
+  const inactive = captains.filter((captain) => captain.status !== "ACTIVE");
+  const removed = captains.filter((captain) => captain.status === "ACTIVE" && captain.inGroup === false);
+  const tabCounts: Record<CaptainTab, number> = {
+    available: available.length,
+    inactive: inactive.length,
+    removed: removed.length
+  };
+  const tabLists: Record<CaptainTab, Captain[]> = { available, inactive, removed };
+  const visibleCaptains = tabLists[tab]
+    .filter((captain) => matchesCaptain(captain, query))
+    .sort((left, right) => right.balanceJod - left.balanceJod);
+
+  return (
+    <AdminFrame title="إدارة الكباتن" subtitle="كل الكباتن عندك. حدد نوع حساب كل كابتن (منتج أو مستهلك)، واكبس «إدارة الكابتن» لتشحن رصيده أو تخصم منه أو تشوف كشف حسابه.">
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      <section className="panel captains-panel">
+        <div className="list-heading">
+          <span className="panel-heading compact"><span><strong>قائمة الكباتن</strong><small>{captains.length} حساب</small></span></span>
+          <input className="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="بحث بالرقم أو الاسم" />
+          <button type="button" className="button ghost" disabled={busy} onClick={() => void load(token)}><RefreshCw size={16} /> تحديث</button>
+        </div>
+        <div className="captain-tabs" role="tablist" aria-label="تصنيفات الكباتن">
+          {([
+            ["available", "المتاحين"],
+            ["inactive", "غير المفعلين"],
+            ["removed", "تمت إزالتهم"]
+          ] as Array<[CaptainTab, string]>).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              className={tab === key ? "captain-tab active" : "captain-tab"}
+              onClick={() => { setTab(key); setOpenId(null); setQuery(""); }}
+            >
+              {label} <b>{tabCounts[key]}</b>
+            </button>
+          ))}
+        </div>
+        <div className="table-wrap captain-list">
+          <table><thead><tr><th>الكابتن / الهاتف</th><th>الرصيد</th><th>الحالة</th><th>نوع الحساب</th><th>إجراءات</th></tr></thead>
+            <tbody>{visibleCaptains.map((captain) => (
+              <CaptainRow
+                key={captain.id}
+                captain={captain}
+                token={token}
+                open={openId === captain.id}
+                busy={busy}
+                tab={tab}
+                onToggle={() => setOpenId(openId === captain.id ? null : captain.id)}
+                perform={perform}
+                onError={setError}
+              />
+            ))}</tbody>
+          </table>
+          {!visibleCaptains.length && (
+            <div className="empty">
+              {!captains.length
+                ? "جارٍ التحميل..."
+                : query.trim()
+                  ? "لا يوجد كباتن مطابقون للبحث."
+                  : tab === "available"
+                    ? "ما في كباتن متاحين بالجروب."
+                    : tab === "inactive"
+                      ? "كل الحسابات مفعلة."
+                      : "ما في كباتن تمت إزالتهم من الجروب."}
+            </div>
+          )}
+        </div>
+      </section>
+    </AdminFrame>
+  );
+}
+
+function CaptainRow({ captain, token, open, busy, tab, onToggle, perform, onError }: {
+  captain: Captain;
+  token: string;
+  open: boolean;
+  busy: boolean;
+  tab: CaptainTab;
+  onToggle: () => void;
+  perform: (action: () => Promise<string>) => Promise<void>;
+  onError: (message: string) => void;
+}) {
+  const who = captain.fullName ?? captain.phone;
+  return (
+    <>
+      <tr>
+        <td data-label="الكابتن / الهاتف"><span className="captain-avatar">{(captain.fullName ?? "؟").slice(0, 1)}</span><span className="captain-identity"><strong>{captain.fullName ?? "بانتظار تفعيل الحساب"}</strong><small dir="ltr">{captain.phone}</small></span></td>
+        <td data-label="الرصيد" className="money-cell">{money(captain.balanceJod)} د.أ</td>
+        <td data-label="الحالة"><span className={`status-pill ${captain.status.toLowerCase()}`}>{statusLabel(captain.status)}</span></td>
+        <td data-label="نوع الحساب"><div className="row-actions">
+          {(["PRODUCER", "CONSUMER"] as const).map((type) => (
+            <button
+              key={type}
+              type="button"
+              className={captain.accountType === type ? `button small ${type === "PRODUCER" ? "credit" : "debit"}` : "button small ghost"}
+              disabled={busy}
+              aria-pressed={captain.accountType === type}
+              onClick={() => void perform(async () => {
+                const next = captain.accountType === type ? null : type;
+                await api(`/admin/captains/${captain.id}/account-type`, token, { method: "PUT", body: JSON.stringify({ accountType: next }) });
+                return `نوع حساب ${who}: ${accountTypeLabel(next)}.`;
+              })}
+            >{captain.accountType === type ? `✓ ${accountTypeLabel(type)}` : accountTypeLabel(type)}</button>
+          ))}
+        </div></td>
+        <td data-label="إجراءات"><div className="row-actions">
+          {tab !== "available" && (
+            <button type="button" className="button small primary" disabled={busy} onClick={() => void perform(async () => {
+              const result = await api<{ added: boolean; alreadyIn: boolean; error?: string }>(
+                `/admin/captains/${captain.id}/add-to-group`,
+                token,
+                { method: "POST" }
+              );
+              if (result.error) throw new Error(`ما قدر يضيف ${who}: ${result.error}.`);
+              return result.added ? `تمت إضافة ${who} للجروب.` : `${who} موجود أصلاً بالجروب.`;
+            })}>
+              <UserRoundPlus size={14} /> إضافة للجروب
+            </button>
+          )}
+          <button type="button" className={open ? "button small primary" : "button small ghost"} aria-expanded={open} onClick={onToggle}>
+            <Wallet size={14} /> {open ? "إغلاق" : "إدارة الكابتن"}
+          </button>
+        </div></td>
+      </tr>
+      {open && (
+        <tr>
+          <td colSpan={5}>
+            <div style={{ display: "grid", gap: 16 }}>
+              <AdjustForm captain={captain} token={token} busy={busy} perform={perform} />
+              <StatementBox captain={captain} token={token} onError={onError} />
+              <div className="row-actions">
+                <button type="button" className="button small ghost" disabled={busy} onClick={() => void perform(async () => {
+                  const status = captain.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED";
+                  await api(`/admin/captains/${captain.id}/status`, token, { method: "PATCH", body: JSON.stringify({ status }) });
+                  return status === "ACTIVE" ? `تم تفعيل حساب ${who}.` : `تم إيقاف حساب ${who}.`;
+                })}>{captain.status === "SUSPENDED" ? "تفعيل الحساب" : "إيقاف الحساب"}</button>
+                <button type="button" className="button small ghost" disabled={busy} onClick={() => {
+                  const password = window.prompt(`كلمة السر الجديدة للكابتن ${who}\n(6 أحرف على الأقل)`, "")?.trim();
+                  if (!password) return;
+                  if (password.length < 6) {
+                    onError("كلمة السر يجب أن تكون 6 أحرف على الأقل.");
+                    return;
+                  }
+                  void perform(async () => {
+                    await api(`/admin/captains/${captain.id}/password`, token, { method: "PUT", body: JSON.stringify({ password }) });
+                    return `تم تغيير كلمة سر ${who}. كلمة السر الجديدة: ${password}`;
+                  });
+                }}><KeyRound size={14} /> كلمة السر</button>
+              </div>
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function AdjustForm({ captain, token, busy, perform }: {
+  captain: Captain;
+  token: string;
+  busy: boolean;
+  perform: (action: () => Promise<string>) => Promise<void>;
+}) {
+  const [action, setAction] = useState<AdjustAction>("credit");
+  const [amount, setAmount] = useState("");
+  const who = captain.fullName ?? captain.phone;
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (action === "debit_all" && !window.confirm(`تأكيد سحب كامل الرصيد (${money(captain.balanceJod)} د.أ) من ${who}؟`)) return;
+    void perform(async () => {
+      const result = await api<{ amountJod: number; balanceJod: number }>("/admin/captains/adjust", token, {
+        method: "POST",
+        body: JSON.stringify({
+          phone: captain.phone,
+          ...(action === "debit_all" ? {} : { amount }),
+          action,
+          description: action === "credit" ? "شحن رصيد" : action === "debit_all" ? "سحب كامل الرصيد" : "خصم رصيد"
+        })
+      });
+      setAmount("");
+      return action === "credit"
+        ? `تم شحن ${money(result.amountJod)} د.أ على حساب ${who}. الرصيد الجديد: ${money(result.balanceJod)} د.أ`
+        : `تم خصم ${money(result.amountJod)} د.أ من حساب ${who}. الرصيد الجديد: ${money(result.balanceJod)} د.أ`;
+    });
+  }
+
+  return (
+    <div className="credit-form">
+      <form onSubmit={submit}>
+        <div><strong>نموذج الشحن · {who}</strong><span>الرصيد الحالي: {money(captain.balanceJod)} د.أ</span></div>
+        <div className="adjust-toggle">
+          <button type="button" className={action === "credit" ? "button small credit" : "button small ghost"} onClick={() => setAction("credit")}><CircleDollarSign size={14} /> شحن</button>
+          <button type="button" className={action === "debit" ? "button small debit" : "button small ghost"} onClick={() => setAction("debit")}><ArrowUpLeft size={14} /> خصم</button>
+          <button type="button" className={action === "debit_all" ? "button small debit" : "button small ghost"} disabled={captain.balanceJod <= 0} onClick={() => setAction("debit_all")}><ArrowUpLeft size={14} /> سحب كامل الرصيد</button>
+        </div>
+        {action !== "debit_all" && (
+          <input type="text" inputMode="decimal" dir="ltr" value={amount} onChange={(event) => setAmount(amountInput(event.target.value))} placeholder={action === "credit" ? "قيمة الشحن بالدينار" : "قيمة الخصم بالدينار"} required />
+        )}
+        <button className="button primary" disabled={busy || (action !== "debit_all" && !Number(amount))}>
+          <CircleDollarSign size={16} /> {action === "credit" ? "اعتماد الشحن" : action === "debit_all" ? "تأكيد سحب كامل الرصيد" : "اعتماد الخصم"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function StatementBox({ captain, token }: { captain: Captain; token: string; onError: (message: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <strong>كشف حساب</strong>
+      {open ? (
+        <WeeklyStatements<AllCaptainsWeek>
+          load={(week) => api<AllCaptainsWeek>(`/admin/statements?${new URLSearchParams({ week: String(week), phone: captain.phone }).toString()}`, token)}
+          render={(page) => {
+            const found = page.captains[0];
+            return found ? <CaptainWeekSheet page={{ ...page, captain: found, jobs: page.jobs ?? [] }} /> : <div>ما في كشف حساب لهذا الكابتن.</div>;
+          }}
+          pdfName={`captain-statement-${captain.phone}.pdf`}
+          onClose={() => setOpen(false)}
+        />
+      ) : (
+        <button type="button" className="button ghost" onClick={() => setOpen(true)}><Wallet size={16} /> عرض كشف الحساب</button>
+      )}
+    </div>
+  );
+}
