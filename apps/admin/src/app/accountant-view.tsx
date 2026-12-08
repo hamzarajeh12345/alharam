@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
 const API = API_URL.endsWith("/api") ? API_URL : `${API_URL.replace(/\/$/, "")}/api`;
 
+type WithdrawalItem = { id: string; amountFils: number; payoutAccount: string; createdAt: string; captain: { fullName: string | null; phone: string | null; balanceFils: number } };
 type PendingTopUp = { id: string; captainName: string; captainPhone: string; amountJod: number; hasReceipt: boolean; status: string; createdAt: string };
 
 async function call<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
@@ -27,6 +28,7 @@ async function call<T>(path: string, token: string, options: RequestInit = {}): 
 export function AccountantView({ token, onLogout }: { token: string; onLogout: () => void }) {
   const [balanceJod, setBalanceJod] = useState<number | null>(null);
   const [topUps, setTopUps] = useState<PendingTopUp[]>([]);
+  const [withdrawals, setWithdrawals] = useState<WithdrawalItem[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +39,7 @@ export function AccountantView({ token, onLogout }: { token: string; onLogout: (
       call<PendingTopUp[]>("/admin/topups", token)
     ]);
     setBalanceJod(access.balanceJod);
+    setWithdrawals(await call<WithdrawalItem[]>("/admin/withdrawals", token));
     setTopUps(pending.filter((request) => request.status === "PENDING"));
   }, [token]);
 
@@ -71,6 +74,28 @@ export function AccountantView({ token, onLogout }: { token: string; onLogout: (
     }
     const url = URL.createObjectURL(await response.blob());
     window.open(url, "_blank", "noopener");
+  }
+
+  async function adjustCaptain(event: React.FormEvent<HTMLFormElement>, action: "credit" | "debit") {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await call<{ balanceJod: number }>("/admin/captains/adjust", token, {
+        method: "POST",
+        body: JSON.stringify({ phone: data.get("phone"), amount: data.get("amount"), action })
+      });
+      setMessage(`${action === "credit" ? "تم شحن" : "تم سحب"} الرصيد. الرصيد الآن ${result.balanceJod.toFixed(3)} د.أ.`);
+      form.reset();
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر تنفيذ العملية.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function addCaptain(event: React.FormEvent<HTMLFormElement>) {
@@ -147,6 +172,34 @@ export function AccountantView({ token, onLogout }: { token: string; onLogout: (
               {request.hasReceipt && <button className="button small ghost" onClick={() => void openReceipt(request.id)}>عرض الوصل</button>}
               <button className="button small primary" disabled={busy} onClick={() => void decide(request.id, true)}>اعتماد</button>
               <button className="button small ghost" disabled={busy} onClick={() => void decide(request.id, false)}>رفض</button>
+            </article>
+          ))}
+        </section>
+
+        <section className="panel">
+          <h2>شحن وسحب رصيد كابتن</h2>
+          <form onSubmit={(event) => void adjustCaptain(event, "credit")}>
+            <label>رقم هاتف الكابتن<input name="phone" required minLength={8} maxLength={24} /></label>
+            <label>المبلغ (د.أ)<input name="amount" required inputMode="decimal" /></label>
+            <button className="button primary" disabled={busy}>شحن الرصيد</button>
+          </form>
+          <form onSubmit={(event) => void adjustCaptain(event, "debit")} style={{ marginTop: 14 }}>
+            <label>رقم هاتف الكابتن<input name="phone" required minLength={8} maxLength={24} /></label>
+            <label>المبلغ (د.أ)<input name="amount" required inputMode="decimal" /></label>
+            <button className="button ghost" disabled={busy}>سحب من الرصيد</button>
+          </form>
+        </section>
+
+        <section className="panel">
+          <h2>طلبات السحب المعلقة</h2>
+          {withdrawals.length === 0 && <p className="muted">لا توجد طلبات سحب معلقة.</p>}
+          {withdrawals.map((item) => (
+            <article key={item.id} className="activity-row" style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <div style={{ flex: 1 }}>
+                <b>{item.captain.fullName ?? "كابتن"}</b> <span className="muted" dir="ltr">{item.captain.phone}</span>
+                <div>{(item.amountFils / 1000).toFixed(3)} د.أ · الحساب: <span dir="ltr">{item.payoutAccount}</span></div>
+                <div className="muted">طلب بتاريخ {new Date(item.createdAt).toLocaleString("ar-JO", { timeZone: "Asia/Amman" })}</div>
+              </div>
             </article>
           ))}
         </section>

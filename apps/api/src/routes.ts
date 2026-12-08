@@ -967,7 +967,7 @@ router.post("/admin/captains/:id/balance", requireAuth("admin"), async (req, res
   res.json({ balanceJod: fromFils(result.balanceFils) });
 });
 
-router.post("/admin/captains/adjust", requireAuth("admin"), async (req, res) => {
+router.post("/admin/captains/adjust", requireAuth("admin", { accountant: true }), async (req, res) => {
   const parsed = z.object({
     phone: z.union([z.string(), z.number()]),
     amount: z.union([z.string(), z.number()]).optional(),
@@ -1011,6 +1011,14 @@ router.post("/admin/captains/adjust", requireAuth("admin"), async (req, res) => 
       if (!credit && captain.balanceFils < debitAmountFils) throw new Error("الرصيد تغيّر؛ حدّث البيانات ثم أعد المحاولة.");
       let updated: { balanceFils: number };
       if (credit) {
+        // A top-up made by the accountant comes out of the accountant's own balance.
+        if (req.user?.id === "accountant") {
+          const pool = await tx.admin.updateMany({
+            where: { id: "accountant", balanceFils: { gte: amountFils } },
+            data: { balanceFils: { decrement: amountFils } }
+          });
+          if (pool.count !== 1) throw new Error("رصيد المحاسب لا يكفي لهذا الشحن.");
+        }
         updated = await tx.captain.update({
           where: { id: captain.id },
           data: { balanceFils: { increment: amountFils } }
@@ -1596,7 +1604,7 @@ router.post("/captain/withdrawal", requireAuth("captain"), async (req, res) => {
   }
 });
 
-router.get("/admin/withdrawals", requireAuth("admin"), async (_req, res) => {
+router.get("/admin/withdrawals", requireAuth("admin", { accountant: true }), async (_req, res) => {
   const requests = await prisma.withdrawalRequest.findMany({
     where: { status: "PENDING" },
     orderBy: { createdAt: "desc" },
