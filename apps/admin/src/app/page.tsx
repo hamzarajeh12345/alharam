@@ -5,6 +5,7 @@ import { AllCaptainsWeekSheet, CaptainWeekSheet, NetProfitWeekSheet, WeeklyState
 import { DisputesPanel } from "./disputes";
 import { RecentMessagesPanel } from "./recent-messages";
 import { amountInput, blankZero } from "./amount";
+import { AccountantSettings, AccountantView } from "./accountant-view";
 import { ArrowDownLeft, ArrowUpLeft, BadgeCheck, CircleDollarSign, KeyRound, LogOut, RefreshCw, Settings2, ShieldCheck, Trash2, UserRoundPlus, Users, Wallet } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
@@ -137,6 +138,7 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
 export default function AdminHome() {
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(true);
+  const [accountantMode, setAccountantMode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -161,6 +163,12 @@ export default function AdminHome() {
   const [phoneLookup, setPhoneLookup] = useState<PhoneLookup | null>(null);
 
   const refresh = useCallback(async (authToken: string) => {
+    // The accountant signs in from this screen too; it only gets the accountant view.
+    const access = await api<{ isAccountant: boolean }>("/admin/accountant", authToken);
+    if (access.isAccountant) {
+      setAccountantMode(true);
+      return;
+    }
     const [home, list, methods, topUpList, requestList, withdrawalList] = await Promise.all([
       api<Overview>("/admin/dashboard", authToken),
       api<Captain[]>("/admin/captains", authToken),
@@ -724,6 +732,7 @@ export default function AdminHome() {
     setCaptains([]);
   }
 
+  if (accountantMode && token) return <AccountantView token={token} onLogout={logout} />;
   if (loading) return <main className="loading"><span className="spinner" /> جارٍ تحميل لوحة الإدارة...</main>;
   if (!token) {
     return (
@@ -1056,6 +1065,7 @@ export default function AdminHome() {
           ))}{!overview?.latestActivity.length && <div className="empty">لا توجد حركات مسجلة بعد.</div>}</div>}
         </section>
       </div>
+      <AccountantSettings token={token} />
       <section id="topups" className="panel activity-panel">
         <div className="panel-heading compact"><span className="panel-icon violet"><Wallet size={19} /></span><div><h2>طلبات شحن الرصيد</h2><p>طلبات الكباتن الواردة من التطبيق</p></div></div>
         <div className="topup-admin-list">

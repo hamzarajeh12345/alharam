@@ -537,7 +537,7 @@ router.put("/admin/captains/:id/account-type", requireAuth("admin"), async (req,
   res.json({ accountType: parsed.data.accountType });
 });
 
-router.post("/admin/captains", requireAuth("admin"), async (req, res) => {
+router.post("/admin/captains", requireAuth("admin", { accountant: true }), async (req, res) => {
   const parsed = z.object({
     fullName: z.string().trim().min(3).max(100),
     phone: z.string().min(8).max(24)
@@ -1052,7 +1052,7 @@ router.post("/admin/captains/adjust", requireAuth("admin"), async (req, res) => 
   }
 });
 
-router.post("/admin/commission-transfer", requireAuth("admin"), async (req, res) => {
+router.post("/admin/commission-transfer", requireAuth("admin", { accountant: true }), async (req, res) => {
   const parsed = z.object({
     consumerPhone: z.string().min(8).max(24),
     productPhone: z.string().min(8).max(24),
@@ -1369,7 +1369,48 @@ router.post("/captain/topup", requireAuth("captain"), async (req, res) => {
   });
 });
 
-router.get("/admin/topups", requireAuth("admin"), async (_req, res) => {
+router.get("/admin/accountant", requireAuth("admin", { accountant: true }), async (req, res) => {
+  const isAccountant = req.user?.id === "accountant";
+  const row = await prisma.admin.findUnique({ where: { id: "accountant" }, select: { balanceFils: true } });
+  res.json({ isAccountant, balanceJod: fromFils(row?.balanceFils ?? 0) });
+});
+
+router.post("/admin/accountant/balance", requireAuth("admin"), async (req, res) => {
+  const parsed = z.object({ amount: z.union([z.string(), z.number()]) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "أدخل مبلغاً صحيحاً." });
+    return;
+  }
+  try {
+    const amountFils = toFils(parsed.data.amount);
+    const row = await prisma.admin.upsert({
+      where: { id: "accountant" },
+      update: { balanceFils: { increment: amountFils } },
+      create: { id: "accountant", passwordHash: await bcrypt.hash(crypto.randomUUID(), 12), balanceFils: amountFils },
+      select: { balanceFils: true }
+    });
+    res.json({ balanceJod: fromFils(row.balanceFils) });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "تعذر تعديل الرصيد." });
+  }
+});
+
+router.put("/admin/accountant/password", requireAuth("admin"), async (req, res) => {
+  const parsed = z.object({ password: z.string().min(6).max(128) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "كلمة السر يجب أن تكون 6 أحرف على الأقل." });
+    return;
+  }
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  await prisma.admin.upsert({
+    where: { id: "accountant" },
+    update: { passwordHash, tokenVersion: { increment: 1 } },
+    create: { id: "accountant", passwordHash }
+  });
+  res.json({ ok: true });
+});
+
+router.get("/admin/topups", requireAuth("admin", { accountant: true }), async (_req, res) => {
   const requests = await prisma.topUpRequest.findMany({
     where: { status: "PENDING" },
     orderBy: { createdAt: "desc" },
@@ -1394,7 +1435,7 @@ router.get("/admin/topups", requireAuth("admin"), async (_req, res) => {
   })));
 });
 
-router.get("/admin/topups/:id/receipt", requireAuth("admin"), async (req, res) => {
+router.get("/admin/topups/:id/receipt", requireAuth("admin", { accountant: true }), async (req, res) => {
   const id = typeof req.params.id === "string" ? req.params.id : undefined;
   if (!id) {
     res.status(400).json({ error: "معرّف غير صالح." });
@@ -1411,7 +1452,7 @@ router.get("/admin/topups/:id/receipt", requireAuth("admin"), async (req, res) =
   res.type(request.receiptMimeType).send(request.receiptData);
 });
 
-router.post("/admin/topups/:id/approve", requireAuth("admin"), async (req, res) => {
+router.post("/admin/topups/:id/approve", requireAuth("admin", { accountant: true }), async (req, res) => {
   const id = typeof req.params.id === "string" ? req.params.id : undefined;
   if (!id) {
     res.status(400).json({ error: "معرّف غير صالح." });
@@ -1428,6 +1469,13 @@ router.post("/admin/topups/:id/approve", requireAuth("admin"), async (req, res) 
         data: { status: "APPROVED", reviewedAt: new Date() }
       });
       if (claimed.count !== 1) throw new Error("تمت معالجة الطلب مسبقاً.");
+      if (req.user?.id === "accountant") {
+        const pool = await tx.admin.updateMany({
+          where: { id: "accountant", balanceFils: { gte: request.amountFils } },
+          data: { balanceFils: { decrement: request.amountFils } }
+        });
+        if (pool.count !== 1) throw new Error("رصيد المحاسب لا يكفي لاعتماد هذا الشحن.");
+      }
       const updated = await tx.captain.update({
         where: { id: request.captainId },
         data: { balanceFils: { increment: request.amountFils } }
@@ -1452,7 +1500,7 @@ router.post("/admin/topups/:id/approve", requireAuth("admin"), async (req, res) 
   }
 });
 
-router.post("/admin/topups/:id/reject", requireAuth("admin"), async (req, res) => {
+router.post("/admin/topups/:id/reject", requireAuth("admin", { accountant: true }), async (req, res) => {
   const id = typeof req.params.id === "string" ? req.params.id : undefined;
   if (!id) {
     res.status(400).json({ error: "معرّف غير صالح." });

@@ -68,14 +68,20 @@ export async function adminLogin(req: Request, res: Response): Promise<void> {
     return;
   }
   const admin = await prisma.admin.findUnique({ where: { id: "admin" } });
-  if (!admin || !(await bcrypt.compare(parsed.data.password, admin.passwordHash))) {
-    res.status(401).json({ error: "بيانات الدخول غير صحيحة." });
+  if (admin && (await bcrypt.compare(parsed.data.password, admin.passwordHash))) {
+    res.json({ token: issueToken(admin.id, "admin", admin.tokenVersion) });
     return;
   }
-  res.json({ token: issueToken(admin.id, "admin", admin.tokenVersion) });
+  // The accountant signs in from the same screen with its own password, and only reaches the routes that allow it.
+  const accountant = await prisma.admin.findUnique({ where: { id: "accountant" } });
+  if (accountant && (await bcrypt.compare(parsed.data.password, accountant.passwordHash))) {
+    res.json({ token: issueToken(accountant.id, "admin", accountant.tokenVersion) });
+    return;
+  }
+  res.status(401).json({ error: "بيانات الدخول غير صحيحة." });
 }
 
-export function requireAuth(role?: UserRole) {
+export function requireAuth(role?: UserRole, options?: { accountant?: boolean }) {
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const authorization = req.header("authorization");
     const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined;
@@ -93,6 +99,10 @@ export function requireAuth(role?: UserRole) {
 
       if (role && payload.role !== role) {
         res.status(403).json({ error: "ليس لديك صلاحية لتنفيذ هذا الإجراء." });
+        return;
+      }
+      if (payload.role === "admin" && payload.sub === "accountant" && !options?.accountant) {
+        res.status(403).json({ error: "هذه الصفحة للإدارة فقط." });
         return;
       }
 
