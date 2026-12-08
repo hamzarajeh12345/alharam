@@ -689,7 +689,8 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     }
   }
   // Captains may post orders or chat; a reply to an order also needs an active account and enough balance.
-  if (!text && !quotedJob) return;
+  // A message with no text (a picture, for example) is only kept when it is a reply to an order.
+  if (!text && !quotedJob && (excludedAdmin || sourceMessageId)) return;
   if (isConfirmationReply && !quotedJob) {
     // The order's commission is unknown, so only the reserve can be checked; it must not wait for the order.
     const captain = await prisma.captain.findUnique({ where: { phone: senderPhone } });
@@ -730,12 +731,13 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     return;
   }
 
-  // A new post must say both the price and the type (راكب or اوردر). A post with only one of them is deleted.
-  if (text && !excludedAdmin) {
-    const hasPrice = extractPriceAfterLabel(text) !== null;
-    const hasType = hasOrderType(text);
-    if ((hasPrice || hasType) && !(hasPrice && hasType)) {
-      console.warn(`Deleting incomplete order post ${messageId}: price=${hasPrice}, type=${hasType}.`);
+  // A new post (not a reply) must have a price, then a number, then its type (راكب, اوردر, ...). Anything else from
+  // a captain is deleted. Admins are never checked, and a reply that mentions someone was already let through above.
+  if (!excludedAdmin && !sourceMessageId) {
+    const hasPrice = text ? extractPriceAfterLabel(text) !== null : false;
+    const hasType = text ? hasOrderType(text) : false;
+    if (!hasPrice || !hasType) {
+      console.warn(`Deleting post ${messageId}: missing price or order type.`);
       await deleteRejectedReplyMessage(messageId);
       return;
     }
