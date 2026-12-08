@@ -675,8 +675,9 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   // Admin numbers are never deleted or balance-checked, but an admin who also has a captain account still posts
   // orders that earn them the commission.
   // Admins are never checked: the configured admin numbers and anyone who is an admin of the WhatsApp group.
-  const excludedAdmin = isExcludedAdminPhone(senderPhone) || await isGroupAdminSafely(senderPhone);
   const permissions = await getBotPermissions();
+  const excludedAdmin = isExcludedAdminPhone(senderPhone) || permissions.extraAdminPhones.includes(senderPhone) ||
+    await isGroupAdminSafely(senderPhone);
   if (!excludedAdmin && permissions.deleteAllExceptAdmins) {
     await deleteRejectedReplyMessage(messageId);
     return;

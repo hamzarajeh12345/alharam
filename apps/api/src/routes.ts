@@ -524,13 +524,23 @@ router.put("/admin/bot-permissions", requireAuth("admin"), async (req, res) => {
     deleteCaptainViolations: z.boolean().optional(),
     deleteStickers: z.boolean().optional(),
     deleteAllExceptAdmins: z.boolean().optional(),
-    autoAddCaptains: z.boolean().optional()
+    autoAddCaptains: z.boolean().optional(),
+    extraAdminPhones: z.array(z.string().min(8).max(24)).max(100).optional()
   }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "قيمة الصلاحية غير صالحة." });
     return;
   }
-  const merged = { ...(await getBotPermissions()), ...parsed.data };
+  let extraAdminPhones: string[] | undefined;
+  if (parsed.data.extraAdminPhones) {
+    try {
+      extraAdminPhones = [...new Set(parsed.data.extraAdminPhones.map((value) => normalizePhone(value)))];
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "رقم هاتف غير صالح." });
+      return;
+    }
+  }
+  const merged = { ...(await getBotPermissions()), ...parsed.data, ...(extraAdminPhones ? { extraAdminPhones } : {}) };
   await prisma.appSettings.upsert({
     where: { id: "default" },
     update: { botPermissions: merged },

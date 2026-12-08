@@ -10,9 +10,11 @@ type Permissions = {
   deleteStickers: boolean;
   deleteAllExceptAdmins: boolean;
   autoAddCaptains: boolean;
+  extraAdminPhones: string[];
 };
+type SwitchKey = Exclude<keyof Permissions, "extraAdminPhones">;
 
-const ITEMS: Array<{ key: keyof Permissions; label: string; hint: string }> = [
+const ITEMS: Array<{ key: SwitchKey; label: string; hint: string }> = [
   { key: "deleteCaptainViolations", label: "حذف رسائل الكباتن المخالفة", hint: "رسائل من غير حساب، أو بدون سعر ونوع" },
   { key: "deleteStickers", label: "حذف الستيكرات", hint: "ستيكرات الكباتن تنحذف" },
   { key: "deleteAllExceptAdmins", label: "حذف كل الرسائل ما عدا الأدمن", hint: "أي رسالة من غير الأدمن تنحذف" },
@@ -41,7 +43,7 @@ export function BotPermissionsPanel({ token }: { token: string }) {
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "تعذر تحميل الصلاحيات."));
   }, [token]);
 
-  async function toggle(key: keyof Permissions) {
+  async function toggle(key: SwitchKey) {
     if (!permissions) return;
     setBusy(true);
     setError("");
@@ -53,6 +55,25 @@ export function BotPermissionsPanel({ token }: { token: string }) {
       setPermissions(updated);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر حفظ الصلاحية.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveAdminPhones(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const phones = String(data.get("phones") ?? "").split(/[\s,،]+/).filter(Boolean);
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await call<Permissions>("/admin/bot-permissions", token, {
+        method: "PUT",
+        body: JSON.stringify({ extraAdminPhones: phones })
+      });
+      setPermissions(updated);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر حفظ الأرقام.");
     } finally {
       setBusy(false);
     }
@@ -72,6 +93,16 @@ export function BotPermissionsPanel({ token }: { token: string }) {
           <input type="checkbox" checked={permissions[item.key]} disabled={busy} onChange={() => void toggle(item.key)} />
         </label>
       ))}
+      {permissions && (
+        <form onSubmit={(event) => void saveAdminPhones(event)} style={{ marginTop: 16 }}>
+          <label>
+            <b>أرقام تعامل كأدمن</b>
+            <br /><span className="muted">رسائلها ما بتنحذف، وما بتطبق عليها قواعد الكباتن. افصل الأرقام بفاصلة أو سطر جديد.</span>
+            <textarea name="phones" dir="ltr" rows={4} defaultValue={permissions.extraAdminPhones.join("\n")} placeholder="0790000000" />
+          </label>
+          <button className="button primary" disabled={busy}>حفظ الأرقام</button>
+        </form>
+      )}
     </section>
   );
 }
