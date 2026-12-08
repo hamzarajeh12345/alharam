@@ -674,7 +674,8 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   const isCaptainConfirmation = Boolean(quotedJob);
   // Admin numbers are never deleted or balance-checked, but an admin who also has a captain account still posts
   // orders that earn them the commission.
-  const excludedAdmin = isExcludedAdminPhone(senderPhone);
+  // Admins are never checked: the configured admin numbers and anyone who is an admin of the WhatsApp group.
+  const excludedAdmin = isExcludedAdminPhone(senderPhone) || await isGroupAdminSafely(senderPhone);
   const permissions = await getBotPermissions();
   if (!excludedAdmin && permissions.deleteAllExceptAdmins) {
     await deleteRejectedReplyMessage(messageId);
@@ -971,6 +972,14 @@ async function deleteRejectedReplyMessage(messageId: string): Promise<boolean> {
   console.error(`Could not delete rejected captain message ${messageId}:`, lastError);
   rememberDeletionIssue(messageId, lastError);
   throw new Error("Could not delete rejected captain reply from the WhatsApp group.", { cause: lastError });
+}
+
+async function isGroupAdminSafely(phone: string): Promise<boolean> {
+  try {
+    return await isGroupAdmin(phone);
+  } catch {
+    return false;
+  }
 }
 
 function isExcludedAdminPhone(phone: string): boolean {
