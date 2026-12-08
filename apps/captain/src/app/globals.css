@@ -302,9 +302,13 @@ section[id] { scroll-margin-top: 20px; }
 .auth-hero { background: #ffffff url("/login-header.jpg") no-repeat top center / min(100%, 520px) auto !important; color: #0a2e17; padding: 0 16px 40px !important; }
 .auth-hero::before { display: none !important; }
 .auth-hero .hero-logo, .auth-hero .hero-captain-icon, .auth-hero .auth-hero-flag { display: none !important; }
-.auth-hero-inner { margin-top: calc(min(100vw, 520px) * 0.66); gap: 18px !important; width: min(100%, 430px) !important; }
+.auth-hero-inner { margin-top: calc(min(100vw, 520px) * 0.625); gap: 18px !important; width: min(100%, 430px) !important; }
 .auth-hero .dark-field { background: #f3f6f4 !important; border: 1.5px solid #d4e3d9 !important; border-radius: 30px !important; color: #0a2e17 !important; }
 .auth-hero .dark-field input { color: #0a2e17 !important; }
 .auth-hero .dark-field-icon { color: #0b7a36 !important; }
 .auth-hero .hero-button { background: linear-gradient(90deg,#0d5f2a,#0f8a3c) !important; color: #fff !important; border-radius: 30px !important; min-height: 60px; font-weight: 800; box-shadow: 0 10px 24px rgba(15,138,60,.35) !important; }
 .auth-hero .hero-footer { color: #3d5a47 !important; background: transparent !important; }
+.auth-hero .auth-card-dark { background: #ffffff !important; border: 1px solid #d4e3d9 !important; backdrop-filter: none !important; box-shadow: 0 16px 40px rgba(15,60,30,.15) !important; color: #0a2e17 !important; }
+.auth-hero .auth-card-dark h2 { color: #0a2e17 !important; }
+.auth-hero .auth-card-dark-sub { color: #4d6b57 !important; }
+.auth-hero .dark-field input { background: transparent !important; }
