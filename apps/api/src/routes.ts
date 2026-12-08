@@ -1042,6 +1042,10 @@ router.post("/admin/captains/adjust", requireAuth("admin", { accountant: true })
           throw new Error("الرصيد تغيّر؛ حدّث البيانات ثم أعد المحاولة.");
         }
         updated = await tx.captain.findUniqueOrThrow({ where: { id: captain.id }, select: { balanceFils: true } });
+        // Money the accountant pulls back from a captain goes back into the accountant's balance.
+        if (req.user?.id === "accountant") {
+          await tx.admin.updateMany({ where: { id: "accountant" }, data: { balanceFils: { increment: debitAmountFils } } });
+        }
       }
       await tx.ledgerEntry.create({
         data: {
