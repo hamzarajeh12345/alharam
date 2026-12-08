@@ -674,6 +674,12 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   // Admin numbers are never deleted or balance-checked, but an admin who also has a captain account still posts
   // orders that earn them the commission.
   const excludedAdmin = isExcludedAdminPhone(senderPhone);
+  // Stickers are never allowed from captains, even as a reply to an order.
+  if (!excludedAdmin && type === "stickerMessage") {
+    console.warn(`Deleting sticker ${messageId} from ${senderPhone}.`);
+    await deleteRejectedReplyMessage(messageId);
+    return;
+  }
   if (excludedAdmin) {
     if (isCaptainConfirmation) return;
     const adminCaptain = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true } });
