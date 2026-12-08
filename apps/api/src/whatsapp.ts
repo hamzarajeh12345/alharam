@@ -737,13 +737,12 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     return;
   }
 
-  // A new post (not a reply) must have a price, then a number, then its type (راكب, اوردر, ...). Anything else from
-  // a captain is deleted. Admins are never checked, and a reply that mentions someone was already let through above.
+  // A new post (not a reply) must have a price. The type is optional: anything other than an order word counts as a
+  // rider, with the rider commission. Admins are never checked, and a reply that mentions someone was already let through above.
   if (!excludedAdmin && !sourceMessageId) {
     const hasPrice = text ? extractPriceAfterLabel(text) !== null : false;
-    const hasType = text ? hasOrderType(text) : false;
-    if (!hasPrice || !hasType) {
-      console.warn(`Deleting post ${messageId}: missing price or order type.`);
+    if (!hasPrice) {
+      console.warn(`Deleting post ${messageId}: no price written.`);
       await deleteRejectedReplyMessage(messageId);
       return;
     }
