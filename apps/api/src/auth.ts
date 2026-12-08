@@ -56,7 +56,8 @@ export async function captainLogin(req: Request, res: Response): Promise<void> {
   }
   res.json({
     token: issueToken(captain.id, "captain", captain.tokenVersion),
-    needsProfile: captain.status === "PENDING_PROFILE",
+    // An account whose name is still its phone number has to pick a name on its first sign-in.
+    needsProfile: captain.status === "PENDING_PROFILE" || captain.fullName === captain.phone,
     fullName: captain.fullName
   });
 }

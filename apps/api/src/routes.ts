@@ -98,13 +98,18 @@ router.post("/captain/activate", requireAuth("captain"), async (req, res) => {
     res.status(403).json({ error: "الحساب موقوف." });
     return;
   }
-  if (captain.status !== "PENDING_PROFILE") {
+  // Accounts added by the admin or accountant start with the phone number as their name until the captain picks one.
+  if (captain.status !== "PENDING_PROFILE" && captain.fullName !== captain.phone) {
     res.status(409).json({ error: "تم تفعيل الحساب مسبقاً." });
+    return;
+  }
+  if (parsed.data.fullName === captain.phone) {
+    res.status(400).json({ error: "اختر اسماً غير رقم الهاتف." });
     return;
   }
   const updated = await prisma.$transaction(async (tx) => {
     const activated = await tx.captain.updateMany({
-      where: { id: captain.id, status: "PENDING_PROFILE" },
+      where: { id: captain.id, status: { not: "SUSPENDED" } },
       data: {
         fullName: parsed.data.fullName,
         status: "ACTIVE"
@@ -539,11 +544,11 @@ router.put("/admin/captains/:id/account-type", requireAuth("admin"), async (req,
 
 router.post("/admin/captains", requireAuth("admin", { accountant: true }), async (req, res) => {
   const parsed = z.object({
-    fullName: z.string().trim().min(3).max(100),
+    fullName: z.string().trim().max(100).optional(),
     phone: z.string().min(8).max(24)
   }).safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "أدخل الاسم الكامل ورقم هاتف صحيحاً." });
+    res.status(400).json({ error: "أدخل رقم هاتف صحيحاً." });
     return;
   }
   let phone: string;
@@ -565,7 +570,8 @@ router.post("/admin/captains", requireAuth("admin", { accountant: true }), async
       }
       return tx.captain.create({
         data: {
-          fullName: parsed.data.fullName,
+          // The name starts as the phone number; the captain picks their own name on the first sign-in.
+          fullName: phone,
           phone,
           passwordHash,
           status: "ACTIVE"

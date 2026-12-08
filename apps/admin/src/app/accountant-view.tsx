@@ -224,7 +224,7 @@ export function AccountantView({ token, onLogout }: { token: string; onLogout: (
         <section className="panel">
           <h2>إضافة كابتن</h2>
           <form onSubmit={addCaptain}>
-            <label>الاسم الكامل<input name="fullName" required minLength={3} maxLength={100} /></label>
+            <p className="muted">الاسم يبدأ برقم الهاتف، والكابتن يختار اسمه عند أول دخول.</p>
             <label>رقم الهاتف<input name="phone" required minLength={8} maxLength={24} /></label>
             <button className="button primary" disabled={busy}>إضافة</button>
           </form>
