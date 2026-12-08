@@ -447,6 +447,7 @@ export default function CaptainHome() {
           <div className="balance-copy"><span className="balance-icon"><Wallet size={22} /></span><span>رصيدك الحالي</span></div>
           <p className="balance-value">{money(dashboard?.balanceJod ?? 0)} <small>د.أ</small></p>
           <span className="balance-footnote">يتم تحديث الرصيد بعد اعتماد الطلبات</span>
+          <span className="balance-footnote">{(dashboard?.balanceJod ?? 0) > 0.5 ? "متاح لاستقبال الطلبات" : "غير متاح لاستقبال الطلبات — اشحن رصيدك"}</span>
           <div className="balance-decoration">T</div>
         </section>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -500,8 +501,8 @@ export default function CaptainHome() {
           </form>
         )}
         <section id="stats" className="stat-grid" aria-label="إحصائيات الطلبات">
-          <article className="stat-card"><span className="stat-icon blue"><CarFront size={21} /></span><span className="stat-label">الأوردرات المكتملة</span><strong>{dashboard?.statistics.orders ?? 0}</strong><small>كل 5 د.أ = أوردر واحد</small></article>
-          <article className="stat-card"><span className="stat-icon green"><ArrowDownLeft size={21} /></span><span className="stat-label">الركاب المكتملون</span><strong>{dashboard?.statistics.riders ?? 0}</strong><small>كل 5 د.أ = راكب واحد</small></article>
+          <article className="stat-card"><span className="stat-icon blue"><CarFront size={21} /></span><span className="stat-label">الأوردرات المنتجة</span><strong>{dashboard?.statistics.orders ?? 0}</strong><small>كل 5 د.أ = أوردر واحد</small></article>
+          <article className="stat-card"><span className="stat-icon green"><ArrowDownLeft size={21} /></span><span className="stat-label">الركاب المنتجون</span><strong>{dashboard?.statistics.riders ?? 0}</strong><small>كل 5 د.أ = راكب واحد</small></article>
         </section>
         <section id="statement" className="ledger-section">
           <div className="section-heading"><div><p className="eyebrow">كل أسبوع لحال · من الجمعة للخميس</p><h2>كشف الحساب</h2></div></div>
