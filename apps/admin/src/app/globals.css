@@ -369,3 +369,12 @@ input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; marg
 .admin-shell .captain-list .credit-form div, .admin-shell .captain-list .credit-form div span { color: #000; font-size: 14px; font-weight: 700; }
 .admin-shell .captain-list .credit-form input { font-size: 15px; color: #000; background: #fff; border: 1px solid #c9d1dd; }
 .admin-shell .captain-list strong { color: #000; }
+
+/* Login screen: header artwork on top, white form card below (approved design). */
+.admin-auth { background: #ffffff url("/login-header.jpg") no-repeat top center / min(100%, 520px) auto !important; color: #0a2e17; padding-top: 0 !important; }
+.admin-auth .admin-auth-art { display: none !important; }
+.admin-auth-side { margin-top: calc(min(100vw, 520px) * 0.66); width: min(100%, 430px); }
+.admin-auth .login-card { background: #ffffff !important; border: 1px solid #d4e3d9 !important; border-radius: 28px !important; color: #0a2e17 !important; box-shadow: 0 16px 40px rgba(15,60,30,.15) !important; }
+.admin-auth .login-card input { background: #f3f6f4 !important; border: 1.5px solid #d4e3d9 !important; border-radius: 30px !important; color: #0a2e17 !important; }
+.admin-auth .login-card .button.primary { background: linear-gradient(90deg,#0d5f2a,#0f8a3c) !important; color: #fff !important; border-radius: 30px !important; min-height: 56px; box-shadow: 0 10px 24px rgba(15,138,60,.35) !important; }
+.admin-auth .login-card .login-icon { color: #0b7a36 !important; background: #e6f4ea !important; }

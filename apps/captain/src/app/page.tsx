@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { CaptainWeekSheet, WeeklyStatements, type CaptainWeek, type StatementDispute } from "./statement";
+import { ProductionAndConsumption } from "./activity-lists";
 import { ArrowDownLeft, ArrowLeft, ArrowUpLeft, CarFront, Check, CircleDollarSign, Clock3, Copy, LogOut, Lock, Phone, ShieldCheck, UserRoundPlus, Wallet } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
@@ -513,10 +514,7 @@ export default function CaptainHome() {
             <button type="button" className="primary-button" onClick={() => setStatementOpen(true)}>عرض كشف الحساب</button>
           )}
         </section>
-        <section id="stats" className="stat-grid" aria-label="إحصائيات الطلبات">
-          <article className="stat-card"><span className="stat-icon blue"><CarFront size={21} /></span><span className="stat-label">الأوردرات المنتجة</span><strong>{dashboard?.statistics.orders ?? 0}</strong><small>كل 5 د.أ = أوردر واحد</small></article>
-          <article className="stat-card"><span className="stat-icon green"><ArrowDownLeft size={21} /></span><span className="stat-label">الركاب المنتجون</span><strong>{dashboard?.statistics.riders ?? 0}</strong><small>كل 5 د.أ = راكب واحد</small></article>
-        </section>
+        <ProductionAndConsumption token={token} />
         <section id="payment-methods" className="ledger-section">
           <div className="section-heading"><div><p className="eyebrow">لشحن رصيدك</p><h2>طرق الدفع المتاحة</h2></div><span className="ledger-count">اضغط على الرقم لنسخه</span></div>
           <div className="ledger-list">
