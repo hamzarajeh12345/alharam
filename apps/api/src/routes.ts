@@ -10,6 +10,7 @@ import { buildStatement, readWeekOffset, statementWeek, sumStatements, type Stat
 import { loadStatementJobs } from "./statement-jobs";
 import { CAPTAIN_RESERVED_BALANCE_FILS, fromFils, hasSufficientCaptainReplyBalance, normalizePhone, phoneFromChatId, toFils } from "./money";
 import { getDeletionStatus, importGroupCaptains, isExcludedPhone } from "./whatsapp";
+import { getBotPermissions } from "./bot-permissions";
 import { addCaptainToGroup, addToppedUpCaptains, getLastGroupRemovalRun, previewGroupRemovals, setGroupRemovalExempt, startGroupSync, syncGroupMembership } from "./group-removal";
 import { getSocketState, logoutWhatsAppSocket, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
 import QRCode from "qrcode";
@@ -514,6 +515,30 @@ router.get("/admin/captains", requireAuth("admin"), async (_req, res) => {
   })));
 });
 
+router.get("/admin/bot-permissions", requireAuth("admin"), async (_req, res) => {
+  res.json(await getBotPermissions());
+});
+
+router.put("/admin/bot-permissions", requireAuth("admin"), async (req, res) => {
+  const parsed = z.object({
+    deleteCaptainViolations: z.boolean().optional(),
+    deleteStickers: z.boolean().optional(),
+    deleteAllExceptAdmins: z.boolean().optional(),
+    autoAddCaptains: z.boolean().optional()
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "قيمة الصلاحية غير صالحة." });
+    return;
+  }
+  const merged = { ...(await getBotPermissions()), ...parsed.data };
+  await prisma.appSettings.upsert({
+    where: { id: "default" },
+    update: { botPermissions: merged },
+    create: { id: "default", botPermissions: merged }
+  });
+  res.json(merged);
+});
+
 router.post("/admin/captains/:id/add-to-group", requireAuth("admin"), async (req, res) => {
   const captainId = req.params.id;
   if (typeof captainId !== "string") {
@@ -579,6 +604,10 @@ router.post("/admin/captains", requireAuth("admin", { accountant: true }), async
         select: { id: true, fullName: true, phone: true, status: true }
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if ((await getBotPermissions()).autoAddCaptains) {
+      // Best effort: the account exists either way; the admin can add the captain manually if this fails.
+      await addCaptainToGroup(captain.id).catch((error: unknown) => console.warn("Auto-add to group failed:", error));
+    }
     res.status(201).json(captain);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

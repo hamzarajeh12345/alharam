@@ -6,6 +6,7 @@ import { DisputesPanel } from "./disputes";
 import { RecentMessagesPanel } from "./recent-messages";
 import { amountInput, blankZero } from "./amount";
 import { AccountantSettings, AccountantView } from "./accountant-view";
+import { BotPermissionsPanel } from "./bot-permissions";
 import { ArrowDownLeft, ArrowUpLeft, BadgeCheck, CircleDollarSign, KeyRound, LogOut, RefreshCw, Settings2, ShieldCheck, Trash2, UserRoundPlus, Users, Wallet } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api";
@@ -1065,6 +1066,7 @@ export default function AdminHome() {
           ))}{!overview?.latestActivity.length && <div className="empty">لا توجد حركات مسجلة بعد.</div>}</div>}
         </section>
       </div>
+      <BotPermissionsPanel token={token} />
       <AccountantSettings token={token} />
       <section id="topups" className="panel activity-panel">
         <div className="panel-heading compact"><span className="panel-icon violet"><Wallet size={19} /></span><div><h2>طلبات شحن الرصيد</h2><p>طلبات الكباتن الواردة من التطبيق</p></div></div>

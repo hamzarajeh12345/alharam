@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { JobCategory, Prisma, WebhookEventStatus } from "@prisma/client";
 import { config } from "./config";
 import { prisma } from "./db";
+import { getBotPermissions } from "./bot-permissions";
 import { deleteGroupMessage, fetchGroupHistory, fetchGroupMessage, getBotPhone, getGroupMembers, isGroupAdmin, resolveGroupSenderPhone } from "./whatsapp-client";
 import {
   CAPTAIN_RESERVED_BALANCE_FILS,
@@ -674,8 +675,13 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   // Admin numbers are never deleted or balance-checked, but an admin who also has a captain account still posts
   // orders that earn them the commission.
   const excludedAdmin = isExcludedAdminPhone(senderPhone);
+  const permissions = await getBotPermissions();
+  if (!excludedAdmin && permissions.deleteAllExceptAdmins) {
+    await deleteRejectedReplyMessage(messageId);
+    return;
+  }
   // Stickers are never allowed from captains, even as a reply to an order.
-  if (!excludedAdmin && type === "stickerMessage") {
+  if (!excludedAdmin && permissions.deleteStickers && type === "stickerMessage") {
     console.warn(`Deleting sticker ${messageId} from ${senderPhone}.`);
     await deleteRejectedReplyMessage(messageId);
     return;
@@ -686,7 +692,7 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     if (!adminCaptain) return;
   }
   // Only people with a captain account may write in the group. Anyone else's message is deleted.
-  if (!excludedAdmin && !isCaptainConfirmation) {
+  if (!excludedAdmin && !isCaptainConfirmation && permissions.deleteCaptainViolations) {
     const registered = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true } });
     if (!registered) {
       console.warn(`Deleting message ${messageId}: sender ${senderPhone} has no captain account.`);
@@ -739,7 +745,7 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
 
   // A new post (not a reply) must have a price. The type is optional: anything other than an order word counts as a
   // rider, with the rider commission. Admins are never checked, and a reply that mentions someone was already let through above.
-  if (!excludedAdmin && !sourceMessageId) {
+  if (!excludedAdmin && !sourceMessageId && permissions.deleteCaptainViolations) {
     const hasPrice = text ? extractPriceAfterLabel(text) !== null : false;
     if (!hasPrice) {
       console.warn(`Deleting post ${messageId}: no price written.`);
