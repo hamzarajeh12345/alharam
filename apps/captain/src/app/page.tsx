@@ -447,7 +447,7 @@ export default function CaptainHome() {
           <div className="balance-copy"><span className="balance-icon"><Wallet size={22} /></span><span>رصيدك الحالي</span></div>
           <p className="balance-value">{money(dashboard?.balanceJod ?? 0)} <small>د.أ</small></p>
           <span className="balance-footnote">يتم تحديث الرصيد بعد اعتماد الطلبات</span>
-          <span className="balance-footnote">{(dashboard?.balanceJod ?? 0) > 0.5 ? "متاح لاستقبال الطلبات" : "غير متاح لاستقبال الطلبات — اشحن رصيدك"}</span>
+          <span className="balance-footnote">{(dashboard?.balanceJod ?? 0) >= 1.75 ? "مفعّل — استقبال الطلبات شغّال" : "غير مفعّل — الرصيد لازم يكون 1.75 د.أ أو أكثر"}</span>
           <div className="balance-decoration">T</div>
         </section>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -500,10 +500,6 @@ export default function CaptainHome() {
             <button className="primary-button" disabled={busy}>{busy ? "جارٍ الإرسال..." : "إرسال طلب الشحن للإدارة"} <ArrowUpLeft size={18} /></button>
           </form>
         )}
-        <section id="stats" className="stat-grid" aria-label="إحصائيات الطلبات">
-          <article className="stat-card"><span className="stat-icon blue"><CarFront size={21} /></span><span className="stat-label">الأوردرات المنتجة</span><strong>{dashboard?.statistics.orders ?? 0}</strong><small>كل 5 د.أ = أوردر واحد</small></article>
-          <article className="stat-card"><span className="stat-icon green"><ArrowDownLeft size={21} /></span><span className="stat-label">الركاب المنتجون</span><strong>{dashboard?.statistics.riders ?? 0}</strong><small>كل 5 د.أ = راكب واحد</small></article>
-        </section>
         <section id="statement" className="ledger-section">
           <div className="section-heading"><div><p className="eyebrow">كل أسبوع لحال · من الجمعة للخميس</p><h2>كشف الحساب</h2></div></div>
           {statementOpen ? (
@@ -516,6 +512,10 @@ export default function CaptainHome() {
           ) : (
             <button type="button" className="primary-button" onClick={() => setStatementOpen(true)}>عرض كشف الحساب</button>
           )}
+        </section>
+        <section id="stats" className="stat-grid" aria-label="إحصائيات الطلبات">
+          <article className="stat-card"><span className="stat-icon blue"><CarFront size={21} /></span><span className="stat-label">الأوردرات المنتجة</span><strong>{dashboard?.statistics.orders ?? 0}</strong><small>كل 5 د.أ = أوردر واحد</small></article>
+          <article className="stat-card"><span className="stat-icon green"><ArrowDownLeft size={21} /></span><span className="stat-label">الركاب المنتجون</span><strong>{dashboard?.statistics.riders ?? 0}</strong><small>كل 5 د.أ = راكب واحد</small></article>
         </section>
         <section id="payment-methods" className="ledger-section">
           <div className="section-heading"><div><p className="eyebrow">لشحن رصيدك</p><h2>طرق الدفع المتاحة</h2></div><span className="ledger-count">اضغط على الرقم لنسخه</span></div>
