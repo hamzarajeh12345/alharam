@@ -44,6 +44,7 @@ export function ProductionAndConsumption({ token }: { token: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<"produced" | "consumed" | null>(null);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -77,8 +78,12 @@ export function ProductionAndConsumption({ token }: { token: string }) {
   return (
     <section id="stats" className="ledger-section" aria-label="الإنتاج والاستهلاك">
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="section-heading"><div><p className="eyebrow">هذا الأسبوع</p><h2>الإنتاج</h2></div></div>
-      <div className="ledger-list">
+      <div className="ledger-list" style={{ display: "grid", gap: 10 }}>
+        <button type="button" className="topup-button" aria-expanded={view === "produced"} onClick={() => setView(view === "produced" ? null : "produced")}>
+          الإنتاج ({produced.length}) {view === "produced" ? "▲" : "▼"}
+        </button>
+      </div>
+      {view === "produced" && <div className="ledger-list">
         {produced.length === 0 && <div className="empty-state">لا يوجد إنتاج هذا الأسبوع.</div>}
         {produced.map((job) => (
           <article key={`p-${job.jobId}`} className="ledger-row">
@@ -88,10 +93,13 @@ export function ProductionAndConsumption({ token }: { token: string }) {
             </div>
           </article>
         ))}
+      </div>}
+      <div className="ledger-list" style={{ display: "grid", gap: 10, marginTop: 12 }}>
+        <button type="button" className="topup-button" aria-expanded={view === "consumed"} onClick={() => setView(view === "consumed" ? null : "consumed")}>
+          الاستهلاك ({consumed.length}) {view === "consumed" ? "▲" : "▼"}
+        </button>
       </div>
-
-      <div className="section-heading" style={{ marginTop: 24 }}><div><p className="eyebrow">هذا الأسبوع</p><h2>الاستهلاك</h2></div></div>
-      <div className="ledger-list">
+      {view === "consumed" && <div className="ledger-list">
         {consumed.length === 0 && <div className="empty-state">لا يوجد استهلاك هذا الأسبوع.</div>}
         {consumed.map((job) => (
           <article key={`c-${job.jobId}`} className="ledger-row" style={{ flexDirection: "column", alignItems: "stretch" }}>
@@ -115,7 +123,7 @@ export function ProductionAndConsumption({ token }: { token: string }) {
             )}
           </article>
         ))}
-      </div>
+      </div>}
     </section>
   );
 }
