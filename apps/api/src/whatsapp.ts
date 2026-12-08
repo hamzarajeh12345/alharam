@@ -679,7 +679,16 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     const adminCaptain = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true } });
     if (!adminCaptain) return;
   }
-  // Anyone may post an order or chat; only a reply to an order needs an active account and enough balance.
+  // Only people with a captain account may write in the group. Anyone else's message is deleted.
+  if (!excludedAdmin && !isCaptainConfirmation) {
+    const registered = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true } });
+    if (!registered) {
+      console.warn(`Deleting message ${messageId}: sender ${senderPhone} has no captain account.`);
+      await deleteRejectedReplyMessage(messageId);
+      return;
+    }
+  }
+  // Captains may post orders or chat; a reply to an order also needs an active account and enough balance.
   if (!text && !quotedJob) return;
   if (isConfirmationReply && !quotedJob) {
     // The order's commission is unknown, so only the reserve can be checked; it must not wait for the order.
