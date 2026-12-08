@@ -66,6 +66,21 @@ export function AccountantView({ token, onLogout }: { token: string; onLogout: (
     }
   }
 
+  async function decideWithdrawal(id: string, approve: boolean) {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await call(`/admin/withdrawals/${id}/${approve ? "approve" : "reject"}`, token, { method: "POST" });
+      setMessage(approve ? "تم اعتماد السحب." : "تم رفض طلب السحب.");
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "تعذر تنفيذ الإجراء.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openReceipt(id: string) {
     const response = await fetch(`${API}/admin/topups/${id}/receipt`, { headers: { authorization: `Bearer ${token}` } });
     if (!response.ok) {
@@ -200,6 +215,8 @@ export function AccountantView({ token, onLogout }: { token: string; onLogout: (
                 <div>{(item.amountFils / 1000).toFixed(3)} د.أ · الحساب: <span dir="ltr">{item.payoutAccount}</span></div>
                 <div className="muted">طلب بتاريخ {new Date(item.createdAt).toLocaleString("ar-JO", { timeZone: "Asia/Amman" })}</div>
               </div>
+              <button className="button small primary" disabled={busy} onClick={() => void decideWithdrawal(item.id, true)}>اعتماد</button>
+              <button className="button small ghost" disabled={busy} onClick={() => void decideWithdrawal(item.id, false)}>رفض</button>
             </article>
           ))}
         </section>

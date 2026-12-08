@@ -1628,7 +1628,7 @@ router.get("/admin/withdrawals", requireAuth("admin", { accountant: true }), asy
   })));
 });
 
-router.post("/admin/withdrawals/:id/approve", requireAuth("admin"), async (req, res) => {
+router.post("/admin/withdrawals/:id/approve", requireAuth("admin", { accountant: true }), async (req, res) => {
   const id = typeof req.params.id === "string" ? req.params.id : undefined;
   if (!id) {
     res.status(400).json({ error: "معرّف غير صالح." });
@@ -1671,7 +1671,7 @@ router.post("/admin/withdrawals/:id/approve", requireAuth("admin"), async (req, 
   }
 });
 
-router.post("/admin/withdrawals/:id/reject", requireAuth("admin"), async (req, res) => {
+router.post("/admin/withdrawals/:id/reject", requireAuth("admin", { accountant: true }), async (req, res) => {
   const id = typeof req.params.id === "string" ? req.params.id : undefined;
   if (!id) {
     res.status(400).json({ error: "معرّف غير صالح." });
