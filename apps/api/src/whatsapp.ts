@@ -721,7 +721,23 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     return;
   }
 
+  // A new post must say both the price and the type (راكب or اوردر). A post with only one of them is deleted.
+  if (text && !excludedAdmin) {
+    const hasPrice = extractPriceAfterLabel(text) !== null;
+    const hasType = hasOrderType(text);
+    if ((hasPrice || hasType) && !(hasPrice && hasType)) {
+      console.warn(`Deleting incomplete order post ${messageId}: price=${hasPrice}, type=${hasType}.`);
+      await deleteRejectedReplyMessage(messageId);
+      return;
+    }
+  }
+
   if (text) await recordJobFromMessage(chatId, messageId, senderPhone, text);
+}
+
+function hasOrderType(text: string): boolean {
+  const normalized = text.replace(/[أإآ]/g, "ا").replace(/[ً-ٰٟ]/g, "");
+  return /(?:ال)?(?:راكب|ركاب|كرسي\s*خلفي|برايفت|بريفت|اوردر)/u.test(normalized);
 }
 
 async function handleReaction(webhook: Webhook, data: Record<string, unknown>): Promise<void> {

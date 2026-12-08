@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "prisma migrate deploy --schema prisma/schema.prisma && node dist/src/index.js",
+    "start": "prisma migrate deploy --schema prisma/schema.prisma && (node dist/prisma/seed.js || echo seed skipped) && node dist/src/index.js",
     "build": "prisma generate --schema prisma/schema.prisma && tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test test/*.test.ts",

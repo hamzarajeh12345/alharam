@@ -729,7 +729,7 @@ export default function AdminHome() {
     return (
       <main className="admin-auth">
         <section className="admin-auth-art">
-          <a className="brand" href="#"><span className="brand-icon">ه<span>▲</span></span><span><b>الهرم</b></span></a>
+          <a className="brand" href="#"><span><b>الهرم</b></span></a>
           <span className="flag">🇯🇴</span>
           <div><p>إدارة آمنة وموحدة</p><h1>لوحة تحكم الإدارة</h1><span>منصة الهرم لإدارة الكباتن والطلبات</span></div>
         </section>
@@ -750,7 +750,7 @@ export default function AdminHome() {
   return (
     <main className="admin-shell">
       <header className="admin-topbar">
-        <a className="brand" href="#"><span className="brand-icon">ه<span>▲</span></span><span><b>الهرم</b></span></a>
+        <a className="brand" href="#"><span><b>الهرم</b></span></a>
         <div className="admin-label"><span className="live-dot" /> نظام الإدارة</div>
         <button className="button ghost" onClick={logout}><LogOut size={16} /> خروج</button>
       </header>

@@ -106,7 +106,7 @@ function JordanFlag() {
 function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`logo${compact ? " logo-compact" : ""}`} aria-label="الهرم">
-      <span className="logo-tg">ه<span className="logo-g">▲</span>رم</span>
+      
       <span className="logo-name"><b>الهرم</b></span>
     </div>
   );

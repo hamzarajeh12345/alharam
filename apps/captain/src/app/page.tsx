@@ -319,7 +319,7 @@ export default function CaptainHome() {
       <main className="auth-hero">
         <div className="auth-hero-inner">
           <div className="hero-logo">
-            <span className="hero-logo-tg">ه<span className="hero-logo-g">▲</span>رم</span>
+            
             <span className="hero-logo-name"><b>الهرم</b></span>
             <span className="hero-logo-tagline">معك في كل طريق</span>
           </div>
@@ -553,7 +553,7 @@ export default function CaptainHome() {
 }
 
 function BrandSmall() {
-  return <a className="brand brand-small" href="#" aria-label="الهرم"><span className="brand-mark">ه<span>▲</span></span><span className="brand-name"><b>الهرم</b></span></a>;
+  return <a className="brand brand-small" href="#" aria-label="الهرم"><span className="brand-name"><b>الهرم</b></span></a>;
 }
 
 function money(value: number): string {

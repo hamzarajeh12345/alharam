@@ -100,7 +100,7 @@ export function AdminFrame({ title, subtitle, children }: { title: string; subti
   return (
     <main className="admin-shell" dir="rtl">
       <header className="admin-topbar">
-        <a className="brand" href="/"><span className="brand-icon">ه<span>▲</span></span><span><b>الهرم</b></span></a>
+        <a className="brand" href="/"><span><b>الهرم</b></span></a>
         <div className="admin-label"><span className="live-dot" /> نظام الإدارة</div>
         <a className="button ghost" href="/"><ArrowRight size={16} /> لوحة الإدارة</a>
       </header>
