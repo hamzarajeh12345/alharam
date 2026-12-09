@@ -1,4 +1,12 @@
 import "dotenv/config";
+
+// A failed WhatsApp request (Baileys) must not take the whole API down. Log it and keep serving.
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection (kept running):", reason);
+});
+process.on("uncaughtException", (error) => {
+  console.error("Uncaught exception (kept running):", error);
+});
 import cors from "cors";
 import express from "express";
 import cron from "node-cron";
