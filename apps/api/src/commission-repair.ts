@@ -2,7 +2,10 @@ import { LedgerType, Prisma } from "@prisma/client";
 import { chargeApprovedUnchargedReplies } from "./accounting";
 import { auditCommissionLedger } from "./commission-audit";
 import { prisma } from "./db";
-import { backfillReplyApprovalsFromHistory } from "./whatsapp";
+import { phoneFromChatId } from "./money";
+import { isCancellationReaction, isLikeReaction } from "./reactions";
+import { backfillReplyApprovalsFromHistory, isConfirmation } from "./whatsapp";
+import { resolveGroupSenderPhone } from "./whatsapp-client";
 
 const LIKE_BACKLOG_RUN_ID = "2026-10-25-charge-uncharged-likes";
 const ADMIN_OVERDRAFT_RUN_ID = "2026-12-01-owner-liked-negative-balance-repair-once";
@@ -105,6 +108,77 @@ export async function chargeDroppedLikesSinceThursdayOnce() {
     const result = await chargeApprovedUnchargedReplies(tx, true, THURSDAY_MIDNIGHT);
     return { alreadyDone: false as const, restored: dropped.length, charged: result.charged, skipped: result.skipped };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 120_000, maxWait: 10_000 });
+}
+
+const TAM_LIKE_RUN_ID = "2026-12-10-charge-tam-with-owner-like-since-thursday-once";
+
+/**
+ * Reads every stored group message since Thursday midnight and finds each "تم" reply whose order owner's latest
+ * reaction on it is 👍 (no later ❌), on an order nobody was charged for yet. A dry run only lists them; apply charges
+ * them once, even below zero. A "تم" without the owner's like is never charged.
+ */
+export async function chargeTamWithOwnerLikeSinceThursday(apply: boolean) {
+  const since = Math.floor(THURSDAY_MIDNIGHT.getTime() / 1000);
+  const messages = await prisma.whatsAppMessage.findMany({ where: { timestamp: { gte: since } }, orderBy: { timestamp: "asc" } });
+  const records = new Map<string, Record<string, any>>(messages.map((row) => [row.id, row.record as Record<string, any>]));
+  const toPhone = async (id: string | undefined) => id ? phoneFromChatId(id) ?? await resolveGroupSenderPhone(id) : null;
+
+  // The latest reaction of each person on each message.
+  const latest = new Map<string, { actor: string; target: string; reaction: string; timestamp: number }>();
+  for (const row of messages) {
+    const record = records.get(row.id)!;
+    if (record.typeMessage !== "reactionMessage") continue;
+    const target = record.reactionMessageData?.stanzaId as string | undefined;
+    const actor = await toPhone(record.senderId);
+    if (!target || !actor) continue;
+    latest.set(`${actor}|${target}`, { actor, target, reaction: String(record.reactionMessageData?.text ?? "").replace(/️/g, "").trim(), timestamp: row.timestamp });
+  }
+  const cancelled = new Map<string, number>();
+  for (const entry of latest.values()) {
+    if (isCancellationReaction(entry.reaction)) cancelled.set(entry.target, Math.max(cancelled.get(entry.target) ?? 0, entry.timestamp));
+  }
+
+  const found: Array<{ replyMessageId: string; captainPhone: string; ownerPhone: string; jobId: string; priceDinars: number; commissionFils: number; likedAt: Date; status: string }> = [];
+  for (const like of latest.values()) {
+    if (!isLikeReaction(like.reaction)) continue;
+    if ((cancelled.get(like.target) ?? 0) >= like.timestamp) continue;
+    const reply = records.get(like.target) ?? null;
+    const quotedId = reply?.quotedMessage?.stanzaId as string | undefined;
+    const text = String(reply?.textMessage ?? "");
+    if (!reply || !quotedId || !(isConfirmation(text) || /^\s*(?:تم|tm)/iu.test(text))) continue;
+    const job = await prisma.whatsAppJob.findFirst({ where: { sourceMessageId: quotedId } });
+    if (!job?.sourceSenderPhone || phoneFromChatId(job.sourceSenderPhone) !== like.actor && job.sourceSenderPhone !== like.actor) continue;
+    const captainPhone = await toPhone(reply.senderId);
+    if (!captainPhone) continue;
+    const stored = await prisma.whatsAppReply.findUnique({ where: { messageId: like.target }, select: { status: true } });
+    const status = stored?.status === "CHARGED" ? "already-charged" : job.status !== "PENDING" ? `order-${job.status}` : "to-charge";
+    found.push({ replyMessageId: like.target, captainPhone, ownerPhone: like.actor, jobId: job.id, priceDinars: job.priceDinars, commissionFils: job.commissionFils, likedAt: new Date(like.timestamp * 1000), status });
+  }
+  const toCharge = found.filter((row) => row.status === "to-charge");
+  if (!apply) return { applied: false as const, found };
+
+  return prisma.$transaction(async (tx) => {
+    if (await tx.maintenanceRun.findUnique({ where: { id: TAM_LIKE_RUN_ID } })) return { applied: false as const, alreadyDone: true, found };
+    await tx.maintenanceRun.create({ data: { id: TAM_LIKE_RUN_ID } });
+    for (const row of toCharge) {
+      const captain = await tx.captain.findUnique({ where: { phone: row.captainPhone }, select: { id: true } });
+      await tx.whatsAppReply.upsert({
+        where: { messageId: row.replyMessageId },
+        update: { approvedAt: row.likedAt, approvedByPhone: row.ownerPhone, ...(captain ? { captainId: captain.id } : {}) },
+        create: {
+          messageId: row.replyMessageId,
+          senderPhone: row.captainPhone,
+          jobId: row.jobId,
+          captainId: captain?.id,
+          body: String(records.get(row.replyMessageId)?.textMessage ?? "تم"),
+          approvedAt: row.likedAt,
+          approvedByPhone: row.ownerPhone
+        }
+      });
+    }
+    const result = await chargeApprovedUnchargedReplies(tx, true, THURSDAY_MIDNIGHT);
+    return { applied: true as const, found, charged: result.charged, skipped: result.skipped };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 180_000, maxWait: 10_000 });
 }
 
 /**

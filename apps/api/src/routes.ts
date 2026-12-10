@@ -3,7 +3,7 @@ import { LedgerType, Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth } from "./auth";
-import { chargeDroppedLikesSinceThursdayOnce, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
+import { chargeDroppedLikesSinceThursdayOnce, chargeTamWithOwnerLikeSinceThursday, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
 import { commissionUnits } from "./pricing";
 import { buildStatement, readWeekOffset, statementWeek, sumStatements, type StatementEntry } from "./statement";
@@ -813,6 +813,16 @@ router.get("/admin/whatsapp/pending-events", requireAuth("admin"), async (_req, 
     select: { eventId: true, payload: true, attempts: true, lastError: true, createdAt: true }
   });
   res.json({ events });
+});
+
+/** "تم" replies liked by the order owner since Thursday and never charged; ?apply=1 charges them once, even below zero. */
+router.post("/admin/commission-audit/tam-likes", requireAuth("admin"), async (req, res) => {
+  try {
+    res.json(await chargeTamWithOwnerLikeSinceThursday(req.query.apply === "1"));
+  } catch (error) {
+    console.error("تم+like audit failed:", error);
+    res.status(502).json({ error: error instanceof Error ? error.message : "تعذر الجرد." });
+  }
 });
 
 /** For every stuck 👍: the liked message as stored, the order it answers, and whether the liker owns that order. */
