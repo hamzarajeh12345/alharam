@@ -186,9 +186,11 @@ router.get("/captain/dashboard", requireAuth("captain"), async (req, res) => {
 });
 
 router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
-  const [captainCount, activeCaptainCount, aggregate, settings, latest] = await Promise.all([
+  const [captainCount, activeCaptainCount, toppedUpCaptainCount, aggregate, settings, latest] = await Promise.all([
     prisma.captain.count(),
     prisma.captain.count({ where: { status: "ACTIVE" } }),
+    // Captains who have balance right now.
+    prisma.captain.count({ where: { status: "ACTIVE", balanceFils: { gt: 0 } } }),
     prisma.captain.aggregate({ _sum: { balanceFils: true } }),
     prisma.appSettings.findUniqueOrThrow({ where: { id: "default" } }),
     // Every ledger movement of the last 24 hours, capped so a very busy day cannot bloat the dashboard.
@@ -202,6 +204,7 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
   res.json({
     captainCount,
     activeCaptainCount,
+    toppedUpCaptainCount,
     totalBalanceJod: fromFils(aggregate._sum.balanceFils ?? 0),
     settings: {
       groupFloorJod: fromFils(settings.groupFloorFils),

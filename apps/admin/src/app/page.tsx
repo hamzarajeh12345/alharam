@@ -66,7 +66,7 @@ function auditLabel(entry: PhoneLookup["auditLog"][number]): string {
   if (entry.details?.passwordChanged) changes.push("تغيير كلمة المرور");
   return `تعديل الحساب: ${changes.join("، ") || "تغيير بيانات"}`;
 }
-type Overview = { captainCount: number; activeCaptainCount: number; totalBalanceJod: number; settings: Settings; groupRemovalEnabled: boolean; latestActivity: Activity[] };
+type Overview = { captainCount: number; activeCaptainCount: number; toppedUpCaptainCount?: number; totalBalanceJod: number; settings: Settings; groupRemovalEnabled: boolean; latestActivity: Activity[] };
 type GroupRemoval = {
   enabled: boolean;
   candidates?: Array<{ phone: string; fullName: string | null; reason: "inactive" | "zero_balance"; balanceJod: number }>;
@@ -800,6 +800,7 @@ export default function AdminHome() {
         {notice && <p className="notice" role="status">{notice}</p>}
         <section id="overview" className="metric-grid">
           <Metric icon={<Users size={20} />} label="الكباتن المفعّلين" value={overview?.activeCaptainCount ?? 0} color="blue" detail="الحسابات المش مفعّلة مخفية" onClick={() => { window.location.href = "/captains"; }} />
+          <Metric icon={<CircleDollarSign size={20} />} label="الكباتن الي شاحنين" value={overview?.toppedUpCaptainCount ?? 0} color="green" detail="الكباتن اللي رصيدهم أكثر من صفر" onClick={() => { window.location.href = "/captains"; }} />
           <Metric icon={<CircleDollarSign size={20} />} label="شحن رصيد للكابتن" value="إدارة الكابتن" color="violet" detail="الشحن وكشف الحساب ونوع الحساب" onClick={() => { window.location.href = "/captains"; }} />
           <Metric icon={<BadgeCheck size={20} />} label="حالة التكامل" value="واتساب مباشر" color="green" detail="ربط مجموعة واتساب" />
         </section>
