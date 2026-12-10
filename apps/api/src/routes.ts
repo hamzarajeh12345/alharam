@@ -1308,14 +1308,12 @@ router.post("/admin/commission-transfer", requireAuth("admin", { accountant: tru
         return { error: "لم يتم العثور على حساب المستهلك أو المنتج.", status: 404 as const };
       }
 
-      const debit = await tx.captain.updateMany({
-        where: { id: consumer.id, balanceFils: { gte: amountFils } },
+      // A commission the admin records by hand is always taken, even when it leaves the balance below zero.
+      // Only this admin action may do that; the group's automatic charges keep their balance rules.
+      const updatedConsumer = await tx.captain.update({
+        where: { id: consumer.id },
         data: { balanceFils: { decrement: amountFils } }
       });
-      if (debit.count !== 1) {
-        return { error: "رصيد المستهلك غير كافٍ لإتمام التحويل؛ لا يمكن أن يصبح الرصيد سالباً.", status: 400 as const };
-      }
-      const updatedConsumer = await tx.captain.findUniqueOrThrow({ where: { id: consumer.id } });
       const updatedProduct = await tx.captain.update({
         where: { id: product.id },
         data: { balanceFils: { increment: amountFils } }

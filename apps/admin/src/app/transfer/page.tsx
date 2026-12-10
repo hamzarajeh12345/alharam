@@ -99,7 +99,7 @@ export default function TransferPage() {
             <CircleDollarSign size={16} /> {busy ? "جارٍ التحويل..." : "تنفيذ التحويل"}
           </button>
         </form>
-        <p className="hint">لا يمكن أن يصبح رصيد أي حساب سالباً. تُسجل حركتا الخصم والإضافة في سجل الحسابين.</p>
+        <p className="hint">العمولة اليدوية تنخصم حتى لو صار رصيد المستهلك سالب. تُسجل حركتا الخصم والإضافة في سجل الحسابين.</p>
       </section>
       <section className="panel captains-panel">
         <div className="list-heading">
