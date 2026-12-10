@@ -450,8 +450,10 @@ router.post("/admin/whatsapp/recover-24h", requireAuth("admin"), async (_req, re
 /** One time: charges every liked order since Thursday midnight that was never charged, even below zero. */
 router.post("/admin/commission-audit/charge-since-thursday", requireAuth("admin"), async (_req, res) => {
   try {
-    const whatsappHistory = await requestRecentGroupHistory(24);
-    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    // The stored group messages are enough; asking WhatsApp for more is only a bonus.
+    const whatsappHistory = await requestRecentGroupHistory(24)
+      .then(async (value) => { await new Promise((resolve) => setTimeout(resolve, 3_000)); return value; })
+      .catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
     res.json({ ...(await chargeLikedSinceThursdayOnce()), whatsappHistory });
   } catch (error) {
     console.error("Thursday charge failed:", error);
