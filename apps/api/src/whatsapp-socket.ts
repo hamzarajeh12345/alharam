@@ -619,12 +619,21 @@ function toIncomingWebhook(lib: Baileys, message: WAMessage): IncomingWebhook | 
   const inner = content[type] as {
     text?: string | null;
     caption?: string | null;
-    contextInfo?: { stanzaId?: string | null; mentionedJid?: Array<string | null> | null } | null;
+    contextInfo?: {
+      stanzaId?: string | null;
+      participant?: string | null;
+      mentionedJid?: Array<string | null> | null;
+      quotedMessage?: { conversation?: string | null; extendedTextMessage?: { text?: string | null } | null } | null;
+    } | null;
   } | string | null | undefined;
   const text = typeof inner === "string"
     ? inner
     : inner?.text ?? inner?.caption ?? undefined;
-  const stanzaId = typeof inner === "object" && inner ? inner.contextInfo?.stanzaId ?? undefined : undefined;
+  const context = typeof inner === "object" && inner ? inner.contextInfo ?? undefined : undefined;
+  const stanzaId = context?.stanzaId ?? undefined;
+  // The quoted order's text and author travel with the reply, so an order the bot missed can still be recorded.
+  const quotedText = context?.quotedMessage?.conversation ?? context?.quotedMessage?.extendedTextMessage?.text ?? undefined;
+  const quotedParticipant = context?.participant ?? undefined;
   const mentioned = hasMention(text, typeof inner === "object" && inner ? inner.contextInfo?.mentionedJid : undefined);
   return {
     ...base,
@@ -632,7 +641,14 @@ function toIncomingWebhook(lib: Baileys, message: WAMessage): IncomingWebhook | 
       typeMessage: type === "conversation" ? "textMessage" : type,
       ...(mentioned ? { hasMention: true } : {}),
       ...(text ? { textMessageData: { textMessage: text } } : {}),
-      ...(stanzaId ? { extendedTextMessageData: { text: text ?? "", stanzaId }, quotedMessage: { stanzaId } } : {})
+      ...(stanzaId ? {
+        extendedTextMessageData: { text: text ?? "", stanzaId },
+        quotedMessage: {
+          stanzaId,
+          ...(quotedText ? { textMessage: quotedText } : {}),
+          ...(quotedParticipant ? { participant: quotedParticipant } : {})
+        }
+      } : {})
     }
   };
 }

@@ -804,6 +804,17 @@ router.get("/admin/whatsapp/diagnose", requireAuth("admin"), async (req, res) =>
   res.json(result);
 });
 
+/** Group messages still waiting in the queue (a reply or like on an order the bot never stored, for example). */
+router.get("/admin/whatsapp/pending-events", requireAuth("admin"), async (_req, res) => {
+  const events = await prisma.whatsAppWebhookEvent.findMany({
+    where: { status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+    take: 200,
+    select: { eventId: true, payload: true, attempts: true, lastError: true, createdAt: true }
+  });
+  res.json({ events });
+});
+
 router.get("/admin/whatsapp-link", requireAuth("admin"), async (_req, res) => {
   const state = getSocketState();
   res.json({

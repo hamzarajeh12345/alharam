@@ -289,7 +289,7 @@ function journalQuotedId(entry: Record<string, unknown>): string | undefined {
 }
 
 /** Finds the order a reply quotes, reading it from WhatsApp and recording it when the system never stored it. */
-async function findOrRecoverJob(groupId: string, sourceMessageId: string) {
+async function findOrRecoverJob(groupId: string, sourceMessageId: string, quoted?: Record<string, unknown>) {
   const job = await prisma.whatsAppJob.findUnique({ where: { groupId_sourceMessageId: { groupId, sourceMessageId } } });
   if (job) return job;
   try {
@@ -305,6 +305,15 @@ async function findOrRecoverJob(groupId: string, sourceMessageId: string) {
   } catch (error) {
     console.warn(`Could not fetch order ${sourceMessageId}:`, error);
   }
+  const recovered = await prisma.whatsAppJob.findUnique({ where: { groupId_sourceMessageId: { groupId, sourceMessageId } } });
+  if (recovered || !quoted) return recovered;
+  // The bot never saw the order (it could not decrypt it, for example): the reply carries its text and author.
+  const quotedText = stringValue(quoted.textMessage);
+  const quotedSenderId = stringValue(quoted.participant) ?? "";
+  const quotedSender = phoneFromChatId(quotedSenderId) ?? (quotedSenderId ? await resolveGroupSenderPhone(quotedSenderId) : null);
+  if (!quotedText || !quotedSender) return null;
+  console.warn(`Recording missed order ${sourceMessageId} from the text quoted in a reply.`);
+  await recordJobFromMessage(groupId, sourceMessageId, quotedSender, quotedText);
   return prisma.whatsAppJob.findUnique({ where: { groupId_sourceMessageId: { groupId, sourceMessageId } } });
 }
 
@@ -328,7 +337,7 @@ async function recordMissedReply(replyMessageId: string): Promise<void> {
   const replySender = phoneFromChatId(replySenderId) ?? (replySenderId ? await resolveGroupSenderPhone(replySenderId) : null);
   if (!sourceMessageId || !replySender) return;
 
-  const job = await findOrRecoverJob(groupId, sourceMessageId);
+  const job = await findOrRecoverJob(groupId, sourceMessageId, objectValue(replyMessage.quotedMessage));
   if (!job) return;
 
   const captain = await prisma.captain.findUnique({ where: { phone: replySender }, select: { id: true } });
@@ -675,7 +684,7 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   const isConfirmationReply = Boolean(sourceMessageId && text && isConfirmation(text));
   const quotedJob = sourceMessageId
     ? isConfirmationReply
-      ? await findOrRecoverJob(groupId, sourceMessageId)
+      ? await findOrRecoverJob(groupId, sourceMessageId, objectValue(data.quotedMessage))
       : await prisma.whatsAppJob.findUnique({ where: { groupId_sourceMessageId: { groupId, sourceMessageId } } })
     : null;
   const isCaptainConfirmation = Boolean(quotedJob);
