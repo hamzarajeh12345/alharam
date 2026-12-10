@@ -292,7 +292,8 @@ export function commissionDebitBalanceFilter(amountFils: number, allowNegativeBa
 
 export async function chargeApprovedUnchargedReplies(
   tx: Prisma.TransactionClient,
-  allowNegativeBalance = false
+  allowNegativeBalance = false,
+  since?: Date
 ): Promise<{
   charged: ApprovedReplyCharge[];
   skipped: SkippedApproval[];
@@ -301,7 +302,7 @@ export async function chargeApprovedUnchargedReplies(
     where: {
       approvedAt: { not: null },
       status: { in: [ReplyStatus.PENDING, ReplyStatus.REJECTED] },
-      job: { status: JobStatus.PENDING }
+      job: { status: JobStatus.PENDING, ...(since ? { createdAt: { gte: since } } : {}) }
     },
     distinct: ["jobId"],
     select: { jobId: true }

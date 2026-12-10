@@ -56,6 +56,27 @@ export async function runCommissionAudit(db: Prisma.TransactionClient | typeof p
   };
 }
 
+/** Thursday 2026-12-10 00:00 in Amman (UTC+3). */
+const THURSDAY_MIDNIGHT = new Date("2026-12-09T21:00:00.000Z");
+const THURSDAY_CHARGE_RUN_ID = "2026-12-10-charge-liked-since-thursday-midnight-once";
+
+/**
+ * One time only: brings back owner likes given since Thursday midnight that were dropped for a low balance, and
+ * charges every liked order since then that was never charged, even below zero. Charged orders are never touched.
+ */
+export async function chargeLikedSinceThursdayOnce() {
+  if (await prisma.maintenanceRun.findUnique({ where: { id: THURSDAY_CHARGE_RUN_ID } })) {
+    return { alreadyDone: true as const };
+  }
+  const history = await backfillReplyApprovalsFromHistory(5000, THURSDAY_MIDNIGHT);
+  const result = await prisma.$transaction(async (tx) => {
+    // Claimed inside the transaction so this below-zero charge happens exactly once.
+    await tx.maintenanceRun.create({ data: { id: THURSDAY_CHARGE_RUN_ID } });
+    return chargeApprovedUnchargedReplies(tx, true, THURSDAY_MIDNIGHT);
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 120_000, maxWait: 10_000 });
+  return { alreadyDone: false as const, history, charged: result.charged, skipped: result.skipped };
+}
+
 /**
  * Takes every owner-liked commission that was never charged and completes any missing debit or credit of a charged
  * job. Scheduled runs preserve balance limits; an explicit admin repair may allow a negative balance.

@@ -3,7 +3,7 @@ import { LedgerType, Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth } from "./auth";
-import { repairCommissions, runCommissionAudit } from "./commission-repair";
+import { chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
 import { commissionUnits } from "./pricing";
 import { buildStatement, readWeekOffset, statementWeek, sumStatements, type StatementEntry } from "./statement";
@@ -359,6 +359,37 @@ router.get("/admin/commission-audit", requireAuth("admin"), async (_req, res) =>
   res.json(await runCommissionAudit(prisma));
 });
 
+/** Replies whose owner's like was taken back because the captain's account or balance could not pay the commission. */
+router.get("/admin/unpaid-likes", requireAuth("admin"), async (_req, res) => {
+  const replies = await prisma.whatsAppReply.findMany({
+    where: { likeRemovedAt: { not: null }, status: "REJECTED" },
+    orderBy: { likeRemovedAt: "desc" },
+    take: 200,
+    select: {
+      senderPhone: true,
+      likeRemovedAt: true,
+      job: { select: { id: true, commissionFils: true, sourceSenderPhone: true } }
+    }
+  });
+  const phones = [...new Set(replies.map((reply) => reply.senderPhone))];
+  const captains = await prisma.captain.findMany({
+    where: { phone: { in: phones } },
+    select: { phone: true, fullName: true, status: true, balanceFils: true }
+  });
+  const byPhone = new Map(captains.map((captain) => [captain.phone, captain]));
+  res.json(replies.map((reply) => {
+    const captain = byPhone.get(reply.senderPhone);
+    return {
+      phone: reply.senderPhone,
+      fullName: captain?.fullName ?? null,
+      status: captain?.status ?? "NO_ACCOUNT",
+      balanceJod: captain ? fromFils(captain.balanceFils) : null,
+      commissionJod: fromFils(reply.job.commissionFils),
+      removedAt: reply.likeRemovedAt
+    };
+  }));
+});
+
 /**
  * The newest group messages the bot received, each with what the system made of it: an order, a reply to an order
  * (and its status and the owner's like), a reaction, or nothing; and its processing state and error. For finding
@@ -413,6 +444,18 @@ router.post("/admin/whatsapp/recover-24h", requireAuth("admin"), async (_req, re
   } catch (error) {
     console.error("24-hour WhatsApp recovery failed:", error);
     res.status(502).json({ error: error instanceof Error ? error.message : "تعذر استرجاع الرسائل من واتساب." });
+  }
+});
+
+/** One time: charges every liked order since Thursday midnight that was never charged, even below zero. */
+router.post("/admin/commission-audit/charge-since-thursday", requireAuth("admin"), async (_req, res) => {
+  try {
+    const whatsappHistory = await requestRecentGroupHistory(24);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    res.json({ ...(await chargeLikedSinceThursdayOnce()), whatsappHistory });
+  } catch (error) {
+    console.error("Thursday charge failed:", error);
+    res.status(502).json({ error: error instanceof Error ? error.message : "تعذر الجرد." });
   }
 });
 
