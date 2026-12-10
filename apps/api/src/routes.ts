@@ -863,8 +863,13 @@ async function loadStatements(period: { start: Date; end: Date }, captainId?: st
 }
 
 /** One statement week: `offset` weeks back from this one, and whether anything happened before it. */
+/** The system started on 2026-12-09 (Amman); statements never reach before that day. */
+const STATEMENT_START = new Date("2026-12-08T21:00:00.000Z");
+
 async function loadStatementWeek(offset: number, captainId?: string, includeEntries = false) {
-  const period = statementWeek(offset);
+  const week = statementWeek(offset);
+  const start = week.start < STATEMENT_START ? STATEMENT_START : week.start;
+  const period = { start, end: week.end < start ? start : week.end };
   const [captains, earlier] = await Promise.all([
     loadStatements(period, captainId, includeEntries),
     prisma.ledgerEntry.findFirst({
@@ -874,7 +879,7 @@ async function loadStatementWeek(offset: number, captainId?: string, includeEntr
   ]);
   return {
     week: { offset, start: period.start.toISOString(), end: period.end.toISOString() },
-    hasEarlier: earlier !== null,
+    hasEarlier: period.start > STATEMENT_START && earlier !== null,
     captains
   };
 }
