@@ -994,7 +994,7 @@ function isOrder(text: string): boolean {
 }
 
 function isConfirmation(text: string): boolean {
-  return text.trim().replace(/[!؟?.,،؛\s]/g, "") === "تم";
+  return /^تم+$/.test(text.trim().replace(/[!؟?.,،؛\s]/g, ""));
 }
 
 function stringValue(value: unknown): string | undefined {
