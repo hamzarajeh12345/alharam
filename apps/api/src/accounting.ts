@@ -275,7 +275,7 @@ async function chargeNextApprovedReply(
           likeRemovedAt: new Date()
         }
       });
-      skipped.push({ jobId, replyId: reply.id, reason: "حساب الكابتن غير مفعل أو رصيده لا يغطي عمولة الطلب مع إبقاء 0.5 د.أ محجوزة." });
+      skipped.push({ jobId, replyId: reply.id, reason: "حساب الكابتن غير مفعل أو رصيده لا يغطي عمولة الطلب مع إبقاء 1 د.أ محجوزة." });
       continue;
     }
     const captain = await tx.captain.findUniqueOrThrow({ where: { id: reply.captainId } });

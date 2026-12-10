@@ -22,7 +22,7 @@ const chargedEntries = [
 
 test("admin repairs can debit below zero while normal charging keeps the reserved balance", () => {
   assert.deepEqual(commissionDebitBalanceFilter(750, true), {});
-  assert.deepEqual(commissionDebitBalanceFilter(750, false), { balanceFils: { gte: 1250 } });
+  assert.deepEqual(commissionDebitBalanceFilter(750, false), { balanceFils: { gte: 1750 } });
 });
 
 test("accepts matching debit and credit entries for a charged job", () => {

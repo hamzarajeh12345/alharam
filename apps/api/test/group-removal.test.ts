@@ -6,7 +6,7 @@ test("removes members whose account is not active or whose balance is 0", () => 
   assert.equal(removalReason({ status: "PENDING_PROFILE", balanceFils: 5000 }), "inactive");
   assert.equal(removalReason({ status: "SUSPENDED", balanceFils: 5000 }), "inactive");
   assert.equal(removalReason({ status: "ACTIVE", balanceFils: 0 }), "zero_balance");
-  // The 0.5 JOD reserve keeps a captain in the group; they can still post orders.
+  // The 1 JOD reserve keeps a captain in the group; they can still post orders.
   assert.equal(removalReason({ status: "ACTIVE", balanceFils: 500 }), null);
   assert.equal(removalReason({ status: "ACTIVE", balanceFils: 1 }), null);
 });

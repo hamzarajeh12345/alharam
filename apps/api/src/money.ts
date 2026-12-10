@@ -12,11 +12,11 @@ export function fromFils(fils: number): number {
 }
 
 /**
- * 0.5 JOD every captain keeps and can never spend, so the weekly group floor can always be taken. A captain can
+ * 1 JOD every captain keeps and can never spend, so the weekly group floor can always be taken. A captain can
  * take an order only if their balance after its commission is still at least this much, and can withdraw only
  * what is above it. Posting orders (producing) still works with just this reserve.
  */
-export const CAPTAIN_RESERVED_BALANCE_FILS = 500;
+export const CAPTAIN_RESERVED_BALANCE_FILS = 1000;
 
 /** The balance a captain needs to take an order with this commission: the commission plus the reserve. */
 export function requiredCaptainReplyBalanceFils(commissionFils: number): number {

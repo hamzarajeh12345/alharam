@@ -1578,7 +1578,7 @@ router.post("/admin/topups/:id/reject", requireAuth("admin", { accountant: true 
 });
 
 // ==== طلبات سحب الرصيد ====
-/** What a captain can still ask to withdraw: their balance minus the 0.5 JOD reserve and withdrawals waiting for review. */
+/** What a captain can still ask to withdraw: their balance minus the 1 JOD reserve and withdrawals waiting for review. */
 async function availableToWithdrawFils(captainId: string): Promise<{ balanceFils: number; pendingFils: number; availableFils: number }> {
   const [captain, pending] = await Promise.all([
     prisma.captain.findUniqueOrThrow({ where: { id: captainId }, select: { balanceFils: true } }),
@@ -1692,7 +1692,7 @@ router.post("/admin/withdrawals/:id/approve", requireAuth("admin", { accountant:
         data: { status: "APPROVED", reviewedAt: new Date() }
       });
       if (claimed.count !== 1) throw new Error("تمت معالجة الطلب مسبقاً.");
-      // The 0.5 JOD reserve always stays in the balance; the throw also undoes the approval above.
+      // The 1 JOD reserve always stays in the balance; the throw also undoes the approval above.
       const debited = await tx.captain.updateMany({
         where: { id: request.captainId, balanceFils: { gte: request.amountFils + CAPTAIN_RESERVED_BALANCE_FILS } },
         data: { balanceFils: { decrement: request.amountFils } }
