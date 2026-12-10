@@ -694,9 +694,15 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   }
   // Only people with a captain account may write in the group. Anyone else's message is deleted.
   if (!excludedAdmin && !isCaptainConfirmation && permissions.deleteCaptainViolations) {
-    const registered = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true, status: true } });
+    const registered = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true, status: true, balanceFils: true } });
     if (!registered || registered.status !== "ACTIVE") {
       console.warn(`Deleting message ${messageId}: sender ${senderPhone} has no active captain account.`);
+      await deleteRejectedReplyMessage(messageId);
+      return;
+    }
+    // Every captain message needs the reserve balance, not only replies to orders.
+    if (!hasSufficientCaptainReplyBalance(registered.balanceFils, 0)) {
+      console.warn(`Deleting message ${messageId}: sender ${senderPhone} balance ${registered.balanceFils} fils is below the reserve.`);
       await deleteRejectedReplyMessage(messageId);
       return;
     }
