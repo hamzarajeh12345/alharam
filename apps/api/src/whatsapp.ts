@@ -53,7 +53,8 @@ export async function importGroupCaptains(): Promise<{ imported: number; total: 
 
   const passwordHash = await bcrypt.hash("123456", 12);
   const created = await prisma.captain.createMany({
-    data: [...phones].map((phone) => ({ phone, passwordHash })),
+    // Imported accounts are active at once; the name is the phone number until the captain picks one on sign-in.
+    data: [...phones].map((phone) => ({ phone, passwordHash, fullName: phone, status: "ACTIVE" as const })),
     skipDuplicates: true
   });
   return { imported: created.count, total: phones.size, skipped: [...excluded] };
