@@ -457,7 +457,8 @@ router.post("/admin/commission-audit/charge-since-thursday", requireAuth("admin"
     const whatsappHistory = await requestRecentGroupHistory(24)
       .then(async (value) => { await new Promise((resolve) => setTimeout(resolve, 3_000)); return value; })
       .catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
-    res.json({ ...(await chargeLikedSinceThursdayOnce()), whatsappHistory });
+    // Second pass, requested 2026-12-10 afternoon: same rules, still never re-charging a charged order.
+    res.json({ ...(await chargeLikedSinceThursdayOnce("2026-12-10-charge-liked-since-thursday-second-pass")), whatsappHistory });
   } catch (error) {
     console.error("Thursday charge failed:", error);
     res.status(502).json({ error: error instanceof Error ? error.message : "تعذر الجرد." });

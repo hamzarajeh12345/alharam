@@ -7,6 +7,7 @@ import { deleteGroupMessage, fetchGroupHistory, fetchGroupMessage, getBotPhone, 
 import {
   CAPTAIN_RESERVED_BALANCE_FILS,
   hasSufficientCaptainReplyBalance,
+  normalizeDigits,
   normalizePhone,
   phoneFromChatId,
   requiredCaptainReplyBalanceFils
@@ -997,8 +998,10 @@ function isOrder(text: string): boolean {
   return /(?:ال)?اوردر(?:ين|ات)?/i.test(normalized);
 }
 
-function isConfirmation(text: string): boolean {
-  return /^تم+$/.test(text.trim().replace(/[!؟?.,،؛\s]/g, ""));
+/** "تم" (any number of م), "TM", or just the price ("15", "السعر 15") all mean the captain takes the order. */
+export function isConfirmation(text: string): boolean {
+  const compact = normalizeDigits(text).toLowerCase().replace(/ـ/g, "").replace(/[^\p{L}\p{N}]/gu, "");
+  return /^(?:تم+|tm+|(?:ال)?(?:سعر)?\d{1,3}(?:دنانير|دينار)?)$/u.test(compact);
 }
 
 function stringValue(value: unknown): string | undefined {

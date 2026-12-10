@@ -64,14 +64,14 @@ const THURSDAY_CHARGE_RUN_ID = "2026-12-10-charge-liked-since-thursday-midnight-
  * One time only: brings back owner likes given since Thursday midnight that were dropped for a low balance, and
  * charges every liked order since then that was never charged, even below zero. Charged orders are never touched.
  */
-export async function chargeLikedSinceThursdayOnce() {
-  if (await prisma.maintenanceRun.findUnique({ where: { id: THURSDAY_CHARGE_RUN_ID } })) {
+export async function chargeLikedSinceThursdayOnce(runId = THURSDAY_CHARGE_RUN_ID) {
+  if (await prisma.maintenanceRun.findUnique({ where: { id: runId } })) {
     return { alreadyDone: true as const };
   }
   const history = await backfillReplyApprovalsFromHistory(5000, THURSDAY_MIDNIGHT);
   const result = await prisma.$transaction(async (tx) => {
     // Claimed inside the transaction so this below-zero charge happens exactly once.
-    await tx.maintenanceRun.create({ data: { id: THURSDAY_CHARGE_RUN_ID } });
+    await tx.maintenanceRun.create({ data: { id: runId } });
     return chargeApprovedUnchargedReplies(tx, true, THURSDAY_MIDNIGHT);
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 120_000, maxWait: 10_000 });
   return { alreadyDone: false as const, history, charged: result.charged, skipped: result.skipped };
