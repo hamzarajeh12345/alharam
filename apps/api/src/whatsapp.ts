@@ -479,7 +479,10 @@ export async function backfillReplyApprovalsFromHistory(count = 300, restoreDrop
       await isGroupAdministrator(cancellation.actor);
     if (!authorized) continue;
     if (reply.status === "CHARGED") {
-      await cancelChargedJob(reply.messageId, cancellation.actor);
+      // One cancellation that cannot be reversed (the owner's balance is short) must not stop the rest of the audit.
+      await cancelChargedJob(reply.messageId, cancellation.actor).catch((error: unknown) => {
+        console.warn(`Backfill could not cancel reply ${reply.messageId}:`, error instanceof Error ? error.message : error);
+      });
     } else if (reply.approvedAt) {
       await prisma.whatsAppReply.update({
         where: { id: reply.id },
