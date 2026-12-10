@@ -815,6 +815,50 @@ router.get("/admin/whatsapp/pending-events", requireAuth("admin"), async (_req, 
   res.json({ events });
 });
 
+/** For every stuck 👍: the liked message as stored, the order it answers, and whether the liker owns that order. */
+router.get("/admin/whatsapp/stuck-likes", requireAuth("admin"), async (_req, res) => {
+  const events = await prisma.whatsAppWebhookEvent.findMany({
+    where: { status: "PENDING" },
+    orderBy: { createdAt: "desc" },
+    take: 500,
+    select: { eventId: true, payload: true, lastError: true }
+  });
+  const rows = [];
+  for (const event of events) {
+    const payload = event.payload as { timestamp?: number; senderData?: { sender?: string }; messageData?: Record<string, any> };
+    const data = payload.messageData ?? {};
+    const reaction = data.reactionMessageData?.text;
+    const targetId = data.reactionMessageData?.stanzaId ?? data.quotedMessage?.stanzaId;
+    const stored = targetId ? await prisma.whatsAppMessage.findUnique({ where: { id: targetId } }) : null;
+    const record = (stored?.record ?? {}) as Record<string, any>;
+    const quotedId = record.quotedMessage?.stanzaId ?? record.quotedMessage?.idMessage;
+    const job = quotedId
+      ? await prisma.whatsAppJob.findFirst({
+        where: { sourceMessageId: quotedId },
+        select: { id: true, sourceSenderPhone: true, status: true, priceDinars: true, commissionFils: true }
+      })
+      : null;
+    const sender = payload.senderData?.sender ?? "";
+    rows.push({
+      eventId: event.eventId,
+      at: payload.timestamp ? new Date(payload.timestamp * 1000) : null,
+      actor: phoneFromChatId(sender) ?? sender,
+      type: data.typeMessage,
+      reaction,
+      text: data.textMessageData?.textMessage,
+      targetId,
+      targetStored: Boolean(stored),
+      targetSender: record.senderId ? phoneFromChatId(record.senderId) ?? record.senderId : null,
+      targetText: record.textMessage ?? null,
+      targetHasMention: record.hasMention === true,
+      quotedId: quotedId ?? null,
+      job,
+      error: event.lastError
+    });
+  }
+  res.json({ rows });
+});
+
 router.get("/admin/whatsapp-link", requireAuth("admin"), async (_req, res) => {
   const state = getSocketState();
   res.json({
