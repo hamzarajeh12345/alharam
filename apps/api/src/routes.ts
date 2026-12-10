@@ -3,7 +3,7 @@ import { LedgerType, Prisma } from "@prisma/client";
 import { Router } from "express";
 import { z } from "zod";
 import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth } from "./auth";
-import { chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
+import { chargeDroppedLikesSinceThursdayOnce, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
 import { commissionUnits } from "./pricing";
 import { buildStatement, readWeekOffset, statementWeek, sumStatements, type StatementEntry } from "./statement";
@@ -458,7 +458,8 @@ router.post("/admin/commission-audit/charge-since-thursday", requireAuth("admin"
       .then(async (value) => { await new Promise((resolve) => setTimeout(resolve, 3_000)); return value; })
       .catch((error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }));
     // Second pass, requested 2026-12-10 afternoon: same rules, still never re-charging a charged order.
-    res.json({ ...(await chargeLikedSinceThursdayOnce("2026-12-10-charge-liked-since-thursday-second-pass")), whatsappHistory });
+    const pass = await chargeLikedSinceThursdayOnce("2026-12-10-charge-liked-since-thursday-second-pass");
+    res.json({ ...pass, dropped: await chargeDroppedLikesSinceThursdayOnce(), whatsappHistory });
   } catch (error) {
     console.error("Thursday charge failed:", error);
     res.status(502).json({ error: error instanceof Error ? error.message : "تعذر الجرد." });

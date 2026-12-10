@@ -77,6 +77,36 @@ export async function chargeLikedSinceThursdayOnce(runId = THURSDAY_CHARGE_RUN_I
   return { alreadyDone: false as const, history, charged: result.charged, skipped: result.skipped };
 }
 
+const DROPPED_SINCE_THURSDAY_RUN_ID = "2026-12-10-charge-dropped-likes-since-thursday-once";
+
+/**
+ * One time only: owner likes since Thursday midnight that the system took back for a low balance (status REJECTED
+ * with likeRemovedAt) are restored and charged, even below zero, as long as nobody else was charged for the order.
+ */
+export async function chargeDroppedLikesSinceThursdayOnce() {
+  return prisma.$transaction(async (tx) => {
+    if (await tx.maintenanceRun.findUnique({ where: { id: DROPPED_SINCE_THURSDAY_RUN_ID } })) return { alreadyDone: true as const };
+    await tx.maintenanceRun.create({ data: { id: DROPPED_SINCE_THURSDAY_RUN_ID } });
+    const dropped = await tx.whatsAppReply.findMany({
+      where: {
+        status: "REJECTED",
+        approvedAt: null,
+        likeRemovedAt: { gte: THURSDAY_MIDNIGHT },
+        job: { status: "PENDING", createdAt: { gte: THURSDAY_MIDNIGHT } }
+      },
+      include: { job: { select: { sourceSenderPhone: true } } }
+    });
+    for (const reply of dropped) {
+      await tx.whatsAppReply.update({
+        where: { id: reply.id },
+        data: { approvedAt: reply.likeRemovedAt, approvedByPhone: reply.job.sourceSenderPhone }
+      });
+    }
+    const result = await chargeApprovedUnchargedReplies(tx, true, THURSDAY_MIDNIGHT);
+    return { alreadyDone: false as const, restored: dropped.length, charged: result.charged, skipped: result.skipped };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 120_000, maxWait: 10_000 });
+}
+
 /**
  * Takes every owner-liked commission that was never charged and completes any missing debit or credit of a charged
  * job. Scheduled runs preserve balance limits; an explicit admin repair may allow a negative balance.
