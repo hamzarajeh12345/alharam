@@ -700,9 +700,9 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
       await deleteRejectedReplyMessage(messageId);
       return;
     }
-    // Every captain message needs the reserve balance, not only replies to orders.
-    if (!hasSufficientCaptainReplyBalance(registered.balanceFils, 0)) {
-      console.warn(`Deleting message ${messageId}: sender ${senderPhone} balance ${registered.balanceFils} fils is below the reserve.`);
+    // Only a "تم" needs balance; orders and other messages stay whatever the balance.
+    if (text && isConfirmation(text) && !hasSufficientCaptainReplyBalance(registered.balanceFils, 0)) {
+      console.warn(`Deleting "تم" ${messageId}: sender ${senderPhone} balance ${registered.balanceFils} fils is below the reserve.`);
       await deleteRejectedReplyMessage(messageId);
       return;
     }
@@ -739,7 +739,8 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     const rejection = !captain || captain.status !== "ACTIVE"
       ? "unregistered"
       : !hasSufficientCaptainReplyBalance(captain.balanceFils, job.commissionFils) ? "insufficient" : null;
-    if (rejection) {
+    // Only a "تم" reply is deleted for balance; any other reply stays (its like still cannot be charged).
+    if (rejection && isConfirmationReply) {
       await prisma.whatsAppReply.updateMany({
         where: { messageId, status: "PENDING" },
         data: { status: "REJECTED" }
