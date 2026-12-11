@@ -201,10 +201,31 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
       take: 1000
     })
   ]);
+  // The floor reserved for the next Thursday charge: what each active captain will pay (capped at their balance).
+  const floorCaptains = settings.groupFloorFils > 0
+    ? await prisma.captain.findMany({ where: { status: "ACTIVE", balanceFils: { gt: 0 } }, select: { balanceFils: true } })
+    : [];
+  const reservedFloorFils = floorCaptains.reduce((sum, captain) => sum + Math.min(captain.balanceFils, settings.groupFloorFils), 0);
+  // The last weekly charge, so the admin sees what was actually deducted.
+  const lastFloorCharge = await prisma.weeklyFloorCharge.findFirst({ orderBy: { completedAt: "desc" } });
+  const lastFloorEntries = lastFloorCharge
+    ? await prisma.ledgerEntry.aggregate({
+      where: { type: "GROUP_FLOOR", idempotencyKey: { startsWith: `floor:${lastFloorCharge.weekKey}:` } },
+      _sum: { amountFils: true },
+      _count: true
+    })
+    : null;
   res.json({
     captainCount,
     activeCaptainCount,
     toppedUpCaptainCount,
+    floorReserve: {
+      reservedJod: fromFils(reservedFloorFils),
+      captainCount: floorCaptains.length,
+      lastChargedJod: fromFils(Math.abs(lastFloorEntries?._sum.amountFils ?? 0)),
+      lastChargedCaptainCount: lastFloorEntries?._count ?? 0,
+      lastChargedAt: lastFloorCharge?.completedAt ?? null
+    },
     totalBalanceJod: fromFils(aggregate._sum.balanceFils ?? 0),
     settings: {
       groupFloorJod: fromFils(settings.groupFloorFils),
