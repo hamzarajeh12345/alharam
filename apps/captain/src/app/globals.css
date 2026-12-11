@@ -312,3 +312,4 @@ section[id] { scroll-margin-top: 20px; }
 .auth-hero .auth-card-dark h2 { color: #0a2e17 !important; }
 .auth-hero .auth-card-dark-sub { color: #4d6b57 !important; }
 .auth-hero .dark-field input { background: transparent !important; }
+.topup-note { margin: 0; font-size: 12px; font-weight: 700; color: #b45309; line-height: 1.6; }

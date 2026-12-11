@@ -41,20 +41,6 @@ async function api<T>(path: string, token: string, options: RequestInit = {}): P
   return data as T;
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("تعذرت قراءة صورة الوصل."));
-    reader.onload = () => {
-      if (typeof reader.result !== "string") {
-        reject(new Error("تعذرت قراءة صورة الوصل."));
-        return;
-      }
-      resolve(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export default function CaptainHome() {
   const [token, setToken] = useState("");
@@ -157,28 +143,11 @@ export default function CaptainHome() {
     setError("");
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const file = formData.get("receipt") as File | null;
-    if (!file || file.size === 0) {
-      setError("أرفق صورة وصل التحويل لإتمام الطلب.");
-      setBusy(false);
-      return;
-    }
-    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
-      setError("أرفق صورة بصيغة JPG أو PNG أو WebP أو GIF.");
-      setBusy(false);
-      return;
-    }
-    if (file.size > 4 * 1024 * 1024) {
-      setError("يجب ألا يتجاوز حجم صورة الوصل 4 ميغابايت.");
-      setBusy(false);
-      return;
-    }
     try {
-      const receipt = await readFileAsDataUrl(file);
       const result = await api<{ id: string; amountJod: number }>(
-        "/captain/topup", token, { method: "POST", body: JSON.stringify({ amount: formData.get("amount"), receipt }) }
+        "/captain/topup", token, { method: "POST", body: JSON.stringify({ amount: formData.get("amount") }) }
       );
-      setNotice(`تم إرسال طلب شحن بمبلغ ${result.amountJod} د.أ مع صورة الوصل إلى الإدارة، وسيتم اعتماده بعد المراجعة.`);
+      setNotice(`تم إرسال طلب شحن بمبلغ ${result.amountJod} د.أ للإدارة. لن يتم اعتماده إلا عند إرسال الوصل على واتساب.`);
       setTopUpOpen(false);
       form.reset();
       await loadDashboard(token);
@@ -495,9 +464,9 @@ export default function CaptainHome() {
         {topUpOpen && (
           <form id="topup-form" className="topup-card" onSubmit={submitTopUp}>
             <strong>طلب شحن رصيد</strong>
-            <span>أدخل المبلغ، حوّل المبلغ بإحدى طرق الدفع، ثم أرفق صورة الوصل لإرسال الطلب إلى لوحة الإدارة. صورة الوصل مطلوبة ولا يمكن إرسال الطلب بدونها (حد أقصى 4 ميغابايت).</span>
+            <span>أدخل المبلغ وحوّله بإحدى طرق الدفع، ثم أرسل الطلب للإدارة.</span>
             <input name="amount" type="number" min="0.001" step="0.001" placeholder="مبلغ الشحن بالدينار" required />
-            <input name="receipt" type="file" accept="image/jpeg,image/png,image/webp,image/gif" required />
+            <p className="topup-note">⚠️ ملاحظة: لن يتم اعتماد الشحن إلا عند إرسال الوصل على واتساب.</p>
             <button className="primary-button" disabled={busy}>{busy ? "جارٍ الإرسال..." : "إرسال طلب الشحن للإدارة"} <ArrowUpLeft size={18} /></button>
           </form>
         )}

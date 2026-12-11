@@ -625,7 +625,8 @@ async function sweepUnauthorizedMessagesOnce(count: number): Promise<{ deleted: 
         select: { commissionFils: true }
       })
       : null;
-    if (!quotedJob && !(quotedId && isConfirmation(journalText(entry) ?? ""))) continue;
+    // Only a "تم" reply is ever marked.
+    if (!quotedId || !isConfirmation(journalText(entry) ?? "")) continue;
     const storedReply = await prisma.whatsAppReply.findUnique({ where: { messageId }, select: { status: true } });
     if (storedReply?.status === "CHARGED") continue;
     const requiredFils = requiredCaptainReplyBalanceFils(quotedJob?.commissionFils ?? 0);
@@ -698,31 +699,12 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     await deleteRejectedReplyMessage(messageId);
     return;
   }
-  // Stickers are never allowed from captains, even as a reply to an order.
-  if (!excludedAdmin && permissions.deleteStickers && type === "stickerMessage") {
-    console.warn(`Deleting sticker ${messageId} from ${senderPhone}.`);
-    await deleteRejectedReplyMessage(messageId);
-    return;
-  }
+  // Only a "تم" sent as a reply is ever marked with ✖️ (below). Every other message (chat, posts, stickers, messages
+  // from numbers without an active account) is left alone.
   if (excludedAdmin) {
     if (isCaptainConfirmation) return;
     const adminCaptain = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true } });
     if (!adminCaptain) return;
-  }
-  // Only people with a captain account may write in the group. Anyone else's message is deleted.
-  if (!excludedAdmin && !isCaptainConfirmation && permissions.deleteCaptainViolations) {
-    const registered = await prisma.captain.findUnique({ where: { phone: senderPhone }, select: { id: true, status: true, balanceFils: true } });
-    if (!registered || registered.status !== "ACTIVE") {
-      console.warn(`Deleting message ${messageId}: sender ${senderPhone} has no active captain account.`);
-      await deleteRejectedReplyMessage(messageId);
-      return;
-    }
-    // Only a "تم" needs balance; orders and other messages stay whatever the balance.
-    if (text && isConfirmation(text) && !hasSufficientCaptainReplyBalance(registered.balanceFils, 0)) {
-      console.warn(`Deleting "تم" ${messageId}: sender ${senderPhone} balance ${registered.balanceFils} fils is below the reserve.`);
-      await deleteRejectedReplyMessage(messageId);
-      return;
-    }
   }
   // Captains may post orders or chat; a reply to an order also needs an active account and enough balance.
   // A message with no text (a picture, for example) is only kept when it is a reply to an order.
@@ -768,17 +750,7 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     return;
   }
 
-  // A new post (not a reply) must have a price. The type is optional: anything other than an order word counts as a
-  // rider, with the rider commission. Admins are never checked, and a reply that mentions someone was already let through above.
-  if (!excludedAdmin && !sourceMessageId && permissions.deleteCaptainViolations) {
-    const hasPrice = text ? extractPriceAfterLabel(text) !== null : false;
-    if (!hasPrice) {
-      console.warn(`Deleting post ${messageId}: no price written.`);
-      await deleteRejectedReplyMessage(messageId);
-      return;
-    }
-  }
-
+  // A post without a price is simply not an order; it is left alone.
   if (text) await recordJobFromMessage(chatId, messageId, senderPhone, text);
 }
 

@@ -1080,10 +1080,10 @@ export default function AdminHome() {
                   <button className="button small ghost" disabled={busy} onClick={() => void toggleReceipt(request.id)}>
                     {receiptPreview?.id === request.id ? "إخفاء الوصل" : "عرض الوصل"}
                   </button>
-                ) : <span className="status-pill suspended">لا يوجد وصل</span>}
+                ) : <span className="status-pill suspended">الوصل على واتساب</span>}
                 {request.status === "PENDING" ? (
                   <>
-                    <button className="button small credit" disabled={busy || !request.hasReceipt} onClick={() => void reviewTopUp(request.id, true)}>اعتماد</button>
+                    <button className="button small credit" disabled={busy} onClick={() => void reviewTopUp(request.id, true)}>اعتماد</button>
                     <button className="button small debit" disabled={busy} onClick={() => void reviewTopUp(request.id, false)}>رفض</button>
                   </>
                 ) : <span className={`status-pill ${request.status === "APPROVED" ? "active" : "suspended"}`}>{request.status === "APPROVED" ? "معتمد" : "مرفوض"}</span>}

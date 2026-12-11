@@ -1501,28 +1501,33 @@ router.put("/admin/settings", requireAuth("admin"), async (req, res) => {
 router.post("/captain/topup", requireAuth("captain"), async (req, res) => {
   const parsed = z.object({
     amount: z.union([z.string(), z.number()]),
-    receipt: z.string().min(1).max(5_592_500)
+    // The receipt is optional: captains send it on WhatsApp, and the request is approved only once it arrives there.
+    receipt: z.string().max(5_592_500).optional()
   }).safeParse(req.body);
   if (!parsed.success) {
     const hasReceiptError = parsed.error.issues.some((issue) => issue.path[0] === "receipt");
-    res.status(400).json({ error: hasReceiptError ? "أرفق صورة وصل التحويل لإتمام الطلب." : "أدخل مبلغ الشحن." });
+    res.status(400).json({ error: hasReceiptError ? "صورة الوصل كبيرة جداً." : "أدخل مبلغ الشحن." });
     return;
   }
-  const receiptMatch = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(parsed.data.receipt);
-  if (!receiptMatch) {
-    res.status(400).json({ error: "أرفق صورة وصل صالحة بصيغة JPG أو PNG أو WebP أو GIF." });
-    return;
-  }
-  const receiptMimeType = receiptMatch[1];
-  const receiptData = Buffer.from(receiptMatch[2], "base64");
-  if (
-    receiptData.length === 0 ||
-    receiptData.length > 4 * 1024 * 1024 ||
-    receiptData.toString("base64") !== receiptMatch[2] ||
-    !isSupportedReceiptImage(receiptMimeType, receiptData)
-  ) {
-    res.status(400).json({ error: "صورة الوصل غير صالحة أو يتجاوز حجمها 4 ميغابايت." });
-    return;
+  let receiptMimeType: string | null = null;
+  let receiptData: Buffer<ArrayBuffer> | null = null;
+  if (parsed.data.receipt) {
+    const receiptMatch = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/.exec(parsed.data.receipt);
+    if (!receiptMatch) {
+      res.status(400).json({ error: "أرفق صورة وصل صالحة بصيغة JPG أو PNG أو WebP أو GIF." });
+      return;
+    }
+    receiptMimeType = receiptMatch[1];
+    receiptData = Buffer.from(receiptMatch[2], "base64");
+    if (
+      receiptData.length === 0 ||
+      receiptData.length > 4 * 1024 * 1024 ||
+      receiptData.toString("base64") !== receiptMatch[2] ||
+      !isSupportedReceiptImage(receiptMimeType, receiptData)
+    ) {
+      res.status(400).json({ error: "صورة الوصل غير صالحة أو يتجاوز حجمها 4 ميغابايت." });
+      return;
+    }
   }
   let amountFils: number;
   try {
@@ -1638,7 +1643,7 @@ router.post("/admin/topups/:id/approve", requireAuth("admin", { accountant: true
       const request = await tx.topUpRequest.findUnique({ where: { id }, include: { captain: true } });
       if (!request) throw new Error("طلب الشحن غير موجود.");
       if (request.status !== "PENDING") throw new Error("تمت معالجة الطلب مسبقاً.");
-      if (!request.receiptData || !request.receiptMimeType) throw new Error("لا يمكن اعتماد طلب شحن بدون صورة وصل.");
+      // A request may come without a receipt in the app; the admin approves it once the receipt arrives on WhatsApp.
       const claimed = await tx.topUpRequest.updateMany({
         where: { id, status: "PENDING" },
         data: { status: "APPROVED", reviewedAt: new Date() }
