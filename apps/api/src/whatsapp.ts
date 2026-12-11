@@ -699,7 +699,7 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
     await deleteRejectedReplyMessage(messageId);
     return;
   }
-  // Only a "تم" sent as a reply is ever marked with 💰 (below). Every other message (chat, posts, stickers, messages
+  // Only a "تم" sent as a reply is ever marked with ❎ (below). Every other message (chat, posts, stickers, messages
   // from numbers without an active account) is left alone.
   if (excludedAdmin) {
     if (isCaptainConfirmation) return;

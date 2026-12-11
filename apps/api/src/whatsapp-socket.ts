@@ -119,12 +119,12 @@ export async function deleteViaSocket(messageId: string): Promise<void> {
   await markGroupMessageDeleted(messageId);
 }
 
-/** Marks a rejected group message with a 💰 reaction from the bot instead of deleting it. */
+/** Marks a rejected group message with a green ❎ reaction from the bot instead of deleting it. */
 export async function rejectViaSocket(messageId: string): Promise<void> {
   const { sock, groupId } = connectedSocket();
   const participant = participantByMessageId.get(messageId) ?? await storedMessageParticipant(messageId);
   if (!participant) throw new Error(`The sender of message ${messageId} is unknown, so it cannot be marked.`);
-  await sock.sendMessage(groupId, { react: { text: "💰", key: { remoteJid: groupId, id: messageId, participant, fromMe: false } } });
+  await sock.sendMessage(groupId, { react: { text: "❎", key: { remoteJid: groupId, id: messageId, participant, fromMe: false } } });
   // Stored as rejected so the history recovery ignores it like a deleted message.
   await markGroupMessageDeleted(messageId);
 }
