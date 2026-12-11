@@ -127,7 +127,7 @@ export async function chargeTamWithOwnerLikeSinceThursday(apply: boolean) {
   const latest = new Map<string, { actor: string; target: string; reaction: string; timestamp: number }>();
   for (const row of messages) {
     const record = records.get(row.id)!;
-    if (record.typeMessage !== "reactionMessage") continue;
+    if (record.typeMessage !== "reactionMessage" || record.fromMe === true) continue;
     const target = record.reactionMessageData?.stanzaId as string | undefined;
     const actor = await toPhone(record.senderId);
     if (!target || !actor) continue;

@@ -46,9 +46,12 @@ export default function CaptainsPage() {
     }
   }
 
-  const available = captains.filter((captain) => captain.status === "ACTIVE" && captain.inGroup === true);
+  // When the bot is offline the group cannot be read (inGroup is null): active captains still show, using the last
+  // known group state.
+  const inGroup = (captain: Captain) => captain.inGroup ?? !captain.removedFromGroupAt;
+  const available = captains.filter((captain) => captain.status === "ACTIVE" && inGroup(captain));
   const inactive = captains.filter((captain) => captain.status !== "ACTIVE");
-  const removed = captains.filter((captain) => captain.status === "ACTIVE" && captain.inGroup === false);
+  const removed = captains.filter((captain) => captain.status === "ACTIVE" && !inGroup(captain));
   const tabCounts: Record<CaptainTab, number> = {
     available: available.length,
     inactive: inactive.length,

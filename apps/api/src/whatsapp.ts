@@ -460,7 +460,8 @@ export async function backfillReplyApprovalsFromHistory(count = 300, restoreDrop
     if (botPhone && timestamp > 0 && samePhone(actor, botPhone) && (reaction === "❤" || isLikeReaction(reaction))) {
       botMarkers.push({ reaction, targetMessageId, timestamp });
     }
-    if (isCancellationReaction(reaction)) {
+    // The bot's own ✖️ marks a rejected message; it never cancels an order.
+    if (isCancellationReaction(reaction) && entry.fromMe !== true && !(botPhone && samePhone(actor, botPhone))) {
       latestCancellation.set(targetMessageId, { actor, timestamp: Number(entry.timestamp ?? 0) });
     }
     latestReaction.set(`${actor}|${targetMessageId}`, {
