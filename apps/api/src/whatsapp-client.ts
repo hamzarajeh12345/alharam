@@ -41,7 +41,7 @@ export async function deleteGroupMessage(messageId: string): Promise<boolean> {
   const stored = await fetchStoredMessage(messageId);
   if (stored?.hasMention === true) return false;
   try {
-    // Rejected messages are no longer deleted: the bot marks them with a black ✖️.
+    // Rejected messages are no longer deleted: the bot marks them with a 💰.
     await rejectViaSocket(messageId);
     lastDeletion = { at: new Date().toISOString(), error: null };
     return true;
