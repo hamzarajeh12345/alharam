@@ -46,9 +46,9 @@ export default function CaptainsPage() {
     }
   }
 
-  // When the bot is offline the group cannot be read (inGroup is null): active captains still show, using the last
-  // known group state.
-  const inGroup = (captain: Captain) => captain.inGroup ?? !captain.removedFromGroupAt;
+  // When the bot is offline the group cannot be read (inGroup is null): every active captain on the system is listed
+  // so the admin can still top them up.
+  const inGroup = (captain: Captain) => captain.inGroup ?? true;
   const available = captains.filter((captain) => captain.status === "ACTIVE" && inGroup(captain));
   const inactive = captains.filter((captain) => captain.status !== "ACTIVE");
   const removed = captains.filter((captain) => captain.status === "ACTIVE" && !inGroup(captain));
