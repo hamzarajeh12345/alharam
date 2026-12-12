@@ -67,14 +67,6 @@ function auditLabel(entry: PhoneLookup["auditLog"][number]): string {
   return `تعديل الحساب: ${changes.join("، ") || "تغيير بيانات"}`;
 }
 type Overview = { captainCount: number; activeCaptainCount: number; toppedUpCaptainCount?: number; floorReserve?: { reservedJod: number; captainCount: number; lastChargedJod: number; lastChargedCaptainCount: number; lastChargedAt: string | null }; totalBalanceJod: number; settings: Settings; groupRemovalEnabled: boolean; latestActivity: Activity[] };
-type GroupRemoval = {
-  enabled: boolean;
-  candidates?: Array<{ phone: string; fullName: string | null; reason: "inactive" | "zero_balance"; balanceJod: number }>;
-  withoutAccount?: number;
-  unresolved?: number;
-  error?: string;
-  lastRun: { at: string; removed: string[]; failed: Array<{ phone: string; error: string }>; added: string[]; addFailed: Array<{ phone: string; error: string }>; error: string | null } | null;
-};
 type CommissionAudit = {
   checkedJobs: number;
   consistentJobs: number;
@@ -156,8 +148,6 @@ export default function AdminHome() {
   const [commissionAudit, setCommissionAudit] = useState<CommissionAudit | null>(null);
   const [diagnosePhone, setDiagnosePhone] = useState("");
   const [whatsAppLink, setWhatsAppLink] = useState<WhatsAppLink | null>(null);
-  const [groupRemoval, setGroupRemoval] = useState<GroupRemoval | null>(null);
-  const [removalSearch, setRemovalSearch] = useState("");
   const [statementQuery, setStatementQuery] = useState<{ view: "captains" | "profit" | "phone"; phone: string; key: number } | null>(null);
   const [statementPhone, setStatementPhone] = useState("");
   const [auditPhone, setAuditPhone] = useState("");
@@ -429,73 +419,6 @@ export default function AdminHome() {
       setNotice(lines.join(" | ") || JSON.stringify(result));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر فحص اتصال واتساب.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function loadGroupRemoval() {
-    setBusy(true);
-    setError("");
-    try {
-      setGroupRemoval(await api<GroupRemoval>("/admin/group-removal", token));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر قراءة أعضاء الجروب.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function addToppedUp() {
-    if (!window.confirm("إضافة كل اللي حسابهم مفعّل ورصيدهم أكثر من صفر ومش موجودين بالجروب؟")) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await api<{ added: string[]; failed: Array<{ phone: string; error: string }>; alreadyIn: number }>(
-        "/admin/group-removal/add-topped-up", token, { method: "POST" }
-      );
-      const lines = [result.added.length ? `✅ انضاف ${result.added.length} للجروب.` : "ما في حدا جديد لازم ينضاف."];
-      if (result.failed.length) {
-        lines.push(`❌ ما قدر يضيف ${result.failed.length}: ${result.failed.slice(0, 10).map((item) => `${item.phone} (${item.error})`).join("، ")}`);
-      }
-      setNotice(lines.join(" | "));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر الإضافة للجروب.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function exemptFromGroupRemoval(phone: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await api("/admin/group-removal/exempt", token, { method: "PUT", body: JSON.stringify({ phone, exempt: true }) });
-      setNotice(`تم استثناء ${phone} من الإزالة، وما رح ينشال من الجروب أبداً.`);
-      if (groupRemoval) setGroupRemoval({ ...groupRemoval, candidates: groupRemoval.candidates?.filter((candidate) => candidate.phone !== phone) });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر الاستثناء.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function setGroupRemovalEnabled(enabled: boolean) {
-    if (enabled && !window.confirm("تشغيل الإزالة؟ كل عضو حسابه غير مفعل أو رصيده صفر رح ينشال من الجروب هسا مرة وحدة، وبعدها أي حدا بصير هيك بنشال خلال دقيقة.")) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await api<{ run: GroupRemoval["lastRun"] }>("/admin/group-removal", token, { method: "PUT", body: JSON.stringify({ enabled }) });
-      const run = result.run;
-      setNotice(!enabled ? "تم إيقاف الإزالة التلقائية من الجروب."
-        : run?.error ? `تم التشغيل، بس الإزالة فشلت: ${run.error}`
-        : `تم التشغيل ونزل ${run?.removed.length ?? 0} عضو${run?.failed.length ? `، وفشل ${run.failed.length} (${run.failed[0]!.error})` : ""}.`);
-      await refresh(token);
-      if (groupRemoval) setGroupRemoval({ ...groupRemoval, enabled });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "تعذر حفظ الإعداد.");
     } finally {
       setBusy(false);
     }
@@ -889,55 +812,6 @@ export default function AdminHome() {
                 <p className="hint">⚠️ غير مربوط حالياً، فالنظام ما بيقرأ الجروب ولا بيحذف رسائل.{whatsAppLink?.error ? ` آخر خطأ: ${whatsAppLink.error}` : ""}</p>
                 <button className="button primary full" onClick={() => void startWhatsAppLink()}>ربط رقم البوت (عرض QR)</button>
               </>
-            )}
-          </article>
-          <article className="panel">
-            <div className="panel-heading"><span className="panel-icon"><Users size={19} /></span><div><h2>إزالة من الجروب</h2><p>الحساب غير المفعل أو الرصيد صفر: الكل مرة وحدة، وبعدها خلال دقيقة</p></div></div>
-            <p className="hint">
-              {overview?.groupRemovalEnabled ? "✅ الإزالة التلقائية شغالة." : "⏸️ الإزالة التلقائية موقفة."} أرقام الإدارة والبوت ومشرفي الجروب والأرقام بدون حساب ما بتنشال.
-              اللي بنشال بيرجع للجروب تلقائياً أول ما يشحن ويكون حسابه مفعّل، وإذا رجّعت حدا بإيدك النظام بيستثنيه وما بيشيله مرة ثانية. يضل 1 د.أ محجوزة عند كل كابتن لأرضية الجروب، ومعها بيضل بالجروب ويقدر ينزّل طلبات، بس ما بياخذ طلب إلا إذا ضل معه 0.5 بعد العمولة.
-            </p>
-            <button className="button ghost full" disabled={busy} onClick={() => void loadGroupRemoval()}><Users size={17} /> عرض مين رح ينشال</button>
-            <button className="button ghost full" disabled={busy} onClick={() => void addToppedUp()}><UserRoundPlus size={17} /> إضافة اللي شحنوا رصيدهم</button>
-            <button className={`button full ${overview?.groupRemovalEnabled ? "ghost" : "primary"}`} disabled={busy} onClick={() => void setGroupRemovalEnabled(!overview?.groupRemovalEnabled)}>
-              {overview?.groupRemovalEnabled ? "إيقاف الإزالة التلقائية" : "تشغيل الإزالة التلقائية"}
-            </button>
-            {groupRemoval && (
-              <div className="hint">
-                {groupRemoval.error ? <p>❌ تعذر قراءة الجروب: {groupRemoval.error}</p> : (
-                  <>
-                    <p>{groupRemoval.candidates?.length ? `${groupRemoval.candidates.length} عضو رح ينشال:` : "ما في حدا لازم ينشال حالياً."}</p>
-                    {groupRemoval.candidates?.length ? (() => {
-                      // Inactive accounts are never listed by name unless searched for.
-                      const search = removalSearch.trim();
-                      const digits = search.replace(/\D/g, "").replace(/^0/, "");
-                      const shown = search
-                        ? groupRemoval.candidates.filter((candidate) => (candidate.fullName ?? "").includes(search) || (digits.length > 0 && candidate.phone.includes(digits)))
-                        : groupRemoval.candidates.filter((candidate) => candidate.reason !== "inactive");
-                      const inactiveCount = groupRemoval.candidates.filter((candidate) => candidate.reason === "inactive").length;
-                      return <>
-                      {inactiveCount > 0 && !search ? <p>منهم {inactiveCount} حساب مش مفعّل (مخفيين). ابحث برقم أو اسم لتشوف واحد منهم وتستثنيه.</p> : null}
-                      <input className="search" value={removalSearch} onChange={(event) => setRemovalSearch(event.target.value)} placeholder="بحث برقم أو اسم" />
-                      <ul>
-                        {shown.slice(0, 50).map((candidate) => (
-                          <li key={candidate.phone}><bdi>{candidate.fullName ?? candidate.phone}</bdi> (<bdi dir="ltr">{candidate.phone}</bdi>) — {candidate.reason === "inactive" ? "الحساب غير مفعل" : "الرصيد صفر"}{" "}
-                            <button type="button" className="button ghost" disabled={busy} onClick={() => void exemptFromGroupRemoval(candidate.phone)}>استثناء</button></li>
-                        ))}
-                      </ul>
-                      </>;
-                    })() : null}
-                    {groupRemoval.withoutAccount ? <p>{groupRemoval.withoutAccount} عضو ما إلهم حساب (ما بنشالوا؛ اعمل مزامنة لأعضاء المجموعة).</p> : null}
-                    {groupRemoval.unresolved ? <p>{groupRemoval.unresolved} عضو ما قدر النظام يعرف رقمهم.</p> : null}
-                  </>
-                )}
-                {groupRemoval.lastRun && (
-                  <p>آخر تشغيل {new Date(groupRemoval.lastRun.at).toLocaleTimeString("ar-JO")}: نزل {groupRemoval.lastRun.removed.length}
-                    {groupRemoval.lastRun.failed.length ? `، وفشل ${groupRemoval.lastRun.failed.length} (${groupRemoval.lastRun.failed[0]!.error})` : ""}
-                    {groupRemoval.lastRun.added?.length ? `، ورجع ${groupRemoval.lastRun.added.length} بعد الشحن` : ""}
-                    {groupRemoval.lastRun.addFailed?.length ? `، وما قدر يرجّع ${groupRemoval.lastRun.addFailed.length} (${groupRemoval.lastRun.addFailed[0]!.error})` : ""}
-                    {groupRemoval.lastRun.error ? ` — ${groupRemoval.lastRun.error}` : ""}.</p>
-                )}
-              </div>
             )}
           </article>
           <article className="panel import-panel">

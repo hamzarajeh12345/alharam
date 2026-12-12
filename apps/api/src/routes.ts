@@ -11,7 +11,7 @@ import { loadStatementJobs } from "./statement-jobs";
 import { CAPTAIN_RESERVED_BALANCE_FILS, fromFils, hasSufficientCaptainReplyBalance, normalizePhone, phoneFromChatId, toFils } from "./money";
 import { getDeletionStatus, importGroupCaptains, isExcludedPhone } from "./whatsapp";
 import { getBotPermissions } from "./bot-permissions";
-import { addCaptainToGroup, addToppedUpCaptains, getLastGroupRemovalRun, previewGroupRemovals, setGroupRemovalExempt, startGroupSync, syncGroupMembership } from "./group-removal";
+import { addCaptainToGroup } from "./group-removal";
 import { getSocketState, logoutWhatsAppSocket, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
 import QRCode from "qrcode";
 import { getBotPhone, getGroupMembers, getLastDeletionStatus } from "./whatsapp-client";
@@ -232,7 +232,6 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
       riderCommissionPerFiveJod: fromFils(settings.riderCommissionPerFiveFils),
       orderCommissionPerFiveJod: fromFils(settings.orderCommissionPerFiveFils)
     },
-    groupRemovalEnabled: settings.groupRemovalEnabled,
     latestActivity: latest.map((entry) => ({
       ...entry,
       amountJod: fromFils(entry.amountFils),
@@ -685,10 +684,6 @@ router.post("/admin/captains", requireAuth("admin", { accountant: true }), async
         select: { id: true, fullName: true, phone: true, status: true }
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-    if ((await getBotPermissions()).autoAddCaptains) {
-      // Best effort: the account exists either way; the admin can add the captain manually if this fails.
-      await addCaptainToGroup(captain.id).catch((error: unknown) => console.warn("Auto-add to group failed:", error));
-    }
     res.status(201).json(captain);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -1149,7 +1144,6 @@ router.post("/admin/captains/:id/balance", requireAuth("admin"), async (req, res
     });
     return updated;
   });
-  startGroupSync(result.id);
   res.json({ balanceJod: fromFils(result.balanceFils) });
 });
 
@@ -1238,7 +1232,6 @@ router.post("/admin/captains/adjust", requireAuth("admin", { accountant: true })
       });
       return { captain, updated, amountFils: credit ? amountFils : debitAmountFils };
     });
-    startGroupSync(parsed.data.action === "credit" ? result.captain.id : undefined);
     res.json({
       fullName: result.captain.fullName,
       phone: result.captain.phone,
@@ -1399,7 +1392,6 @@ router.patch("/admin/captains/:id/status", requireAuth("admin"), async (req, res
       tokenVersion: { increment: 1 }
     }
   });
-  startGroupSync();
   res.json({ status: updated.status });
 });
 
@@ -1425,62 +1417,6 @@ router.put("/admin/captains/:id/password", requireAuth("admin"), async (req, res
     return;
   }
   res.json({ ok: true });
-});
-
-router.get("/admin/group-removal", requireAuth("admin"), async (_req, res) => {
-  const settings = await prisma.appSettings.findUnique({ where: { id: "default" }, select: { groupRemovalEnabled: true } });
-  const result: Record<string, unknown> = { enabled: settings?.groupRemovalEnabled ?? false, lastRun: getLastGroupRemovalRun() };
-  try {
-    const preview = await previewGroupRemovals();
-    result.candidates = preview.candidates.map((candidate) => ({ ...candidate, balanceJod: fromFils(candidate.balanceFils) }));
-    result.withoutAccount = preview.withoutAccount;
-    result.unresolved = preview.unresolved;
-  } catch (error) {
-    result.error = error instanceof Error ? error.message : String(error);
-  }
-  res.json(result);
-});
-
-router.post("/admin/group-removal/add-topped-up", requireAuth("admin"), async (_req, res) => {
-  try {
-    res.json(await addToppedUpCaptains());
-  } catch (error) {
-    res.status(502).json({ error: error instanceof Error ? error.message : "تعذر الإضافة للجروب." });
-  }
-});
-
-router.put("/admin/group-removal/exempt", requireAuth("admin"), async (req, res) => {
-  const parsed = z.object({ phone: z.string(), exempt: z.boolean() }).safeParse(req.body);
-  let phone: string | null = null;
-  try {
-    phone = parsed.success ? normalizePhone(parsed.data.phone) : null;
-  } catch {
-    phone = null;
-  }
-  if (!parsed.success || !phone) {
-    res.status(400).json({ error: "رقم غير صالح." });
-    return;
-  }
-  if (!(await setGroupRemovalExempt(phone, parsed.data.exempt))) {
-    res.status(404).json({ error: "ما في حساب بهذا الرقم." });
-    return;
-  }
-  res.json({ phone, exempt: parsed.data.exempt });
-});
-
-router.put("/admin/group-removal", requireAuth("admin"), async (req, res) => {
-  const parsed = z.object({ enabled: z.boolean() }).safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: "قيمة غير صالحة." });
-    return;
-  }
-  const updated = await prisma.appSettings.upsert({
-    where: { id: "default" },
-    create: { id: "default", groupRemovalEnabled: parsed.data.enabled },
-    update: { groupRemovalEnabled: parsed.data.enabled }
-  });
-  const run = updated.groupRemovalEnabled ? await syncGroupMembership() : null;
-  res.json({ enabled: updated.groupRemovalEnabled, run });
 });
 
 router.put("/admin/settings", requireAuth("admin"), async (req, res) => {
@@ -1694,7 +1630,6 @@ router.post("/admin/topups/:id/approve", requireAuth("admin", { accountant: true
       });
       return updated;
     });
-    startGroupSync(result.id);
     res.json({ balanceJod: fromFils(result.balanceFils) });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : "تعذر اعتماد الطلب." });

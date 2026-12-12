@@ -17,8 +17,7 @@ type SwitchKey = Exclude<keyof Permissions, "extraAdminPhones">;
 const ITEMS: Array<{ key: SwitchKey; label: string; hint: string }> = [
   { key: "deleteCaptainViolations", label: "حذف رسائل الكباتن المخالفة", hint: "رسائل من غير حساب، أو بدون سعر ونوع" },
   { key: "deleteStickers", label: "حذف الستيكرات", hint: "ستيكرات الكباتن تنحذف" },
-  { key: "deleteAllExceptAdmins", label: "حذف كل الرسائل ما عدا الأدمن", hint: "أي رسالة من غير الأدمن تنحذف" },
-  { key: "autoAddCaptains", label: "إضافة الكباتن للجروب تلقائياً", hint: "يضاف الكابتن للجروب عند إنشاء حسابه" }
+  { key: "deleteAllExceptAdmins", label: "حذف كل الرسائل ما عدا الأدمن", hint: "أي رسالة من غير الأدمن تنحذف" }
 ];
 
 async function call<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
