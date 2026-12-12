@@ -12,7 +12,7 @@ import { CAPTAIN_RESERVED_BALANCE_FILS, fromFils, hasSufficientCaptainReplyBalan
 import { getDeletionStatus, importGroupCaptains, isExcludedPhone } from "./whatsapp";
 import { getBotPermissions } from "./bot-permissions";
 import { addCaptainToGroup } from "./group-removal";
-import { getSocketState, logoutWhatsAppSocket, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
+import { getSocketState, logoutWhatsAppSocket, refreshLinkState, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
 import QRCode from "qrcode";
 import { getBotPhone, getGroupMembers, getLastDeletionStatus } from "./whatsapp-client";
 import { config } from "./config";
@@ -886,6 +886,7 @@ router.get("/admin/whatsapp/stuck-likes", requireAuth("admin"), async (_req, res
 });
 
 router.get("/admin/whatsapp-link", requireAuth("admin"), async (_req, res) => {
+  await refreshLinkState(true);
   const state = getSocketState();
   res.json({
     status: state.status,
@@ -893,7 +894,7 @@ router.get("/admin/whatsapp-link", requireAuth("admin"), async (_req, res) => {
     error: state.error,
     code: state.code,
     retryAt: state.retryAt,
-    qrDataUrl: state.qr ? await QRCode.toDataURL(state.qr, { margin: 1, width: 280 }) : null
+    qrDataUrl: state.qrImage ?? (state.qr ? await QRCode.toDataURL(state.qr, { margin: 1, width: 280 }) : null)
   });
 });
 

@@ -14,7 +14,7 @@ import { config } from "./config";
 import { prisma } from "./db";
 import { chargeWeeklyFloor, chargeWeeklyFloorIfDue } from "./accounting";
 import { repairCommissions } from "./commission-repair";
-import { ensureWhatsAppSocket, onSocketGroupMessage, onSocketHistorySynced, stopWhatsAppSocket } from "./whatsapp-socket";
+import { ensureWhatsAppSocket, handleGreenApiWebhook, onSocketGroupMessage, onSocketHistorySynced, stopWhatsAppSocket } from "./whatsapp-socket";
 import { router } from "./routes";
 import { pruneGroupMessages } from "./message-store";
 import { enqueueIncomingWebhook, replayRecentMessages, retryPendingWhatsAppEvents, sweepUnauthorizedMessages } from "./whatsapp";
@@ -39,6 +39,24 @@ app.use(cors({
 app.use("/api/captain/topup", express.json({ limit: "6mb" }));
 app.use(express.json({ limit: "256kb" }));
 app.use("/api", router);
+
+// Green API delivers every group message here. A failure answers 500 so Green API sends it again.
+app.post("/webhooks/green-api", async (req, res) => {
+  if (config.greenApiWebhookToken) {
+    const token = (req.header("authorization") ?? "").replace(/^(Bearer|Basic)\s+/i, "");
+    if (token !== config.greenApiWebhookToken) {
+      res.status(401).json({ error: "Unauthorized webhook." });
+      return;
+    }
+  }
+  try {
+    await handleGreenApiWebhook((req.body ?? {}) as Record<string, unknown>);
+    res.sendStatus(200);
+  } catch (error) {
+    console.error("Green API webhook could not be stored:", error);
+    res.sendStatus(500);
+  }
+});
 
 app.get("/", (_req, res) => res.json({ service: "alharam-api", status: "ok" }));
 
