@@ -473,6 +473,18 @@ export async function backfillReplyApprovalsFromHistory(count = 300, restoreDrop
   }
 
   let approvalsRecorded = 0;
+  // Only the order's owner, the admin numbers and the group admins can cancel; anyone else's ❌ is ignored.
+  for (const [targetMessageId, cancellation] of [...latestCancellation]) {
+    const reply = await prisma.whatsAppReply.findUnique({
+      where: { messageId: targetMessageId },
+      select: { job: { select: { sourceSenderPhone: true } } }
+    });
+    const owner = reply?.job.sourceSenderPhone ?? (await prisma.whatsAppJob.findFirst({
+      where: { sourceMessageId: targetMessageId },
+      select: { sourceSenderPhone: true }
+    }))?.sourceSenderPhone ?? null;
+    if (!(await mayCancelCommission(cancellation.actor, owner))) latestCancellation.delete(targetMessageId);
+  }
   for (const [targetMessageId, cancellation] of latestCancellation) {
     const reply = await prisma.whatsAppReply.findUnique({
       where: { messageId: targetMessageId },
@@ -485,9 +497,6 @@ export async function backfillReplyApprovalsFromHistory(count = 300, restoreDrop
       : undefined;
     // A fresh owner like after the ❌ wins.
     if (ownerReaction && isLikeReaction(ownerReaction.reaction) && ownerReaction.timestamp > cancellation.timestamp) continue;
-    const authorized = [reply.senderPhone, reply.job.sourceSenderPhone].some((phone) => phone && samePhone(phone, cancellation.actor)) ||
-      await isGroupAdministrator(cancellation.actor);
-    if (!authorized) continue;
     if (reply.status === "CHARGED") {
       // One cancellation that cannot be reversed (the owner's balance is short) must not stop the rest of the audit.
       await cancelChargedJob(reply.messageId, cancellation.actor).catch((error: unknown) => {
@@ -882,9 +891,8 @@ async function handleReaction(webhook: Webhook, data: Record<string, unknown>): 
         );
       }
     }
-    const isOwnerOrReplyingCaptain = [reply.senderPhone, reply.job.sourceSenderPhone]
-      .some((phone) => phone && samePhone(phone, actor));
-    if (!isOwnerOrReplyingCaptain && !(await isGroupAdministrator(actor))) {
+    // The captain who took the order cannot cancel its commission; only the owner or an admin can.
+    if (!(await mayCancelCommission(actor, reply.job.sourceSenderPhone))) {
       console.warn(`X reaction ${webhook.idMessage ?? "unknown"} ignored: actor is not authorized.`);
       return;
     }
@@ -908,6 +916,18 @@ function samePhone(left: string, right: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * A ❌ reverses a commission only when it comes from the order's owner, a number in the admin list (or the group
+ * owner) or a group admin. The captain who took the order cannot cancel their own commission.
+ */
+async function mayCancelCommission(actor: string, ownerPhone: string | null | undefined): Promise<boolean> {
+  if (ownerPhone && samePhone(ownerPhone, actor)) return true;
+  if (isExcludedAdminPhone(actor)) return true;
+  const { extraAdminPhones } = await getBotPermissions();
+  if (extraAdminPhones.some((phone) => samePhone(phone, actor))) return true;
+  return isGroupAdministrator(actor);
 }
 
 async function isGroupAdministrator(phone: string): Promise<boolean> {
