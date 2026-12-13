@@ -3,7 +3,9 @@ import { prisma } from "./db";
 import { calculateCommissionFils } from "./pricing";
 import { jobItemsFromText, jobPriceDinars, type JobItem } from "./whatsapp";
 
-const RUN_ID = "2026-12-13-order-and-rider-commission-rules-once";
+const RUN_ID = "2026-12-13-split-order-and-rider-price-once";
+/** Orders whose prices the admin set by hand are never re-read. */
+const MANUAL_SPLIT_JOB_IDS = new Set(["cmxhkm89102vom02s8g2xto4k"]);
 
 type Fix = {
   jobId: string;
@@ -37,6 +39,7 @@ export async function repairOrderCommissions(apply: boolean) {
 
   const planned: Array<{ fix: Fix; data: ReturnType<typeof splitFor>; job: typeof jobs[number] }> = [];
   for (const job of jobs) {
+    if (MANUAL_SPLIT_JOB_IDS.has(job.id)) continue;
     const text = job.sourceText ?? "";
     const items = jobItemsFromText(text);
     if (!items.some((item) => item.category === JobCategory.ORDER) && job.orderCommissionFils === 0) continue;

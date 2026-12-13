@@ -32,12 +32,16 @@ test("riders stay riders, also next to orders", () => {
   assert.deepEqual(jobItemsFromText("مرحبا شباب"), []);
 });
 
-test("an order with a girl or anyone else is an order and a rider on the same price", () => {
-  for (const text of ["اوردر وبنت السعر 5", "السعر ٥\nاوردر و بنت من الرابية", "بنت و اوردر من اربد لعمان\nالسعر 5", "ارسال و اوردر\nالسعر 5"]) {
+test("one price for an order and anyone else is split in half", () => {
+  for (const text of ["اوردر وبنت السعر 10", "السعر ١٠\nاوردر و بنت من الرابية", "بنت و اوردر من اربد لعمان\nالسعر 10", "ارسال و اوردر\nالسعر 10"]) {
     assert.deepEqual(jobItemsFromText(text), [
       { priceDinars: 5, category: JobCategory.ORDER },
       { priceDinars: 5, category: JobCategory.RIDER }
     ], text);
   }
+  assert.deepEqual(jobItemsFromText("اوردر وبنت السعر 5"), [
+    { priceDinars: 2, category: JobCategory.ORDER },
+    { priceDinars: 3, category: JobCategory.RIDER }
+  ]);
   assert.deepEqual(jobItemsFromText("بنت من خلدا لاربد\nالسعر 5"), [{ priceDinars: 5, category: JobCategory.RIDER }]);
 });

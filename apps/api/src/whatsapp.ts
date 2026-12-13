@@ -998,7 +998,7 @@ export type JobItem = { priceDinars: number; category: JobCategory; line: number
 /**
  * Reads every priced line of a post. Only اوردر in its forms (اوردر، الاوردر، اوردرين، اوردرات، الاوردرات) is an
  * order; anyone else (بنت، راكب، شب، ارسال...) is a rider. A price for both an order and a rider ("اوردر وبنت
- * السعر 5") charges both commissions on that price: 1 + 0.75 = 1.75 per five dinars. A post that says اوردر without
+ * السعر 10") is split in half: 5 order (1) + 5 rider (0.75). A post that says اوردر without
  * any price is still charged the minimum, so it is never skipped.
  */
 export function jobItemsFromText(text: string): JobItem[] {
@@ -1018,8 +1018,16 @@ export function jobItemsFromText(text: string): JobItem[] {
       order = postIsOrder && !explicitOrder;
       rider = (postHasRider && !explicitRider) || !order;
     }
-    if (order) items.push({ priceDinars: entry.priceDinars, category: JobCategory.ORDER, line: entry.index });
-    if (rider) items.push({ priceDinars: entry.priceDinars, category: JobCategory.RIDER, line: entry.index });
+    if (order && rider && entry.priceDinars >= 2) {
+      // One price for both is split in half: "بنت واوردر السعر 10" is a 5 rider and a 5 order.
+      const orderPrice = Math.floor(entry.priceDinars / 2);
+      items.push({ priceDinars: orderPrice, category: JobCategory.ORDER, line: entry.index });
+      items.push({ priceDinars: entry.priceDinars - orderPrice, category: JobCategory.RIDER, line: entry.index });
+    } else if (order) {
+      items.push({ priceDinars: entry.priceDinars, category: JobCategory.ORDER, line: entry.index });
+    } else {
+      items.push({ priceDinars: entry.priceDinars, category: JobCategory.RIDER, line: entry.index });
+    }
   }
   if (items.length === 0 && postIsOrder) {
     items.push({ priceDinars: 1, category: JobCategory.ORDER, line: -1 });
@@ -1028,11 +1036,10 @@ export function jobItemsFromText(text: string): JobItem[] {
   return items;
 }
 
-/** The post's price: each priced line counted once, even when it pays for an order and a rider together. */
+/** The post's price: the sum of its parts (a no-price order counts once). */
 export function jobPriceDinars(items: JobItem[]): number {
-  const byLine = new Map<number, number>();
-  for (const item of items) byLine.set(item.line, item.priceDinars);
-  return [...byLine.values()].reduce((sum, price) => sum + price, 0);
+  const priced = items.filter((item) => item.line >= 0);
+  return priced.length ? priced.reduce((sum, item) => sum + item.priceDinars, 0) : 1;
 }
 
 function mentionsRider(text: string): boolean {
