@@ -120,9 +120,8 @@ export function getSocketState(): {
 
 /** Deletes a group message for everyone. */
 export async function deleteViaSocket(messageId: string): Promise<void> {
-  const groupId = connectedGroup();
-  await greenApi("deleteMessage", { chatId: groupId, idMessage: messageId });
-  await markGroupMessageDeleted(messageId);
+  // The bot never deletes messages; a rejected reply only gets the ❎ reaction.
+  await rejectViaSocket(messageId);
 }
 
 /** Marks a rejected group message with a green ❎ reaction from the bot instead of deleting it. */
@@ -185,9 +184,9 @@ export async function sendPrivateViaSocket(phone: string, _message: string): Pro
   console.info(`Private message to ${phone} not sent: the bot works only in the group.`);
 }
 
-export async function sendViaSocket(message: string): Promise<void> {
-  const groupId = connectedGroup();
-  await greenApi("sendMessage", { chatId: groupId, message });
+/** The bot never sends messages, not even in the group: its only action is the ❎ reaction. */
+export async function sendViaSocket(_message: string): Promise<void> {
+  console.info("Group message not sent: the bot never sends messages.");
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -285,12 +284,13 @@ export async function handleGreenApiWebhook(body: Json): Promise<void> {
   }
   const data = toPipelineData(messageData);
   if (!data) return;
-  if (fromPhone) {
-    // Only the bot phone's reactions matter: they are the admin's review markers.
-    if (data.typeMessage === "reactionMessage") await storeRecord(idMessage, wid ?? str(senderData.sender) ?? "", timestamp, data, true);
+  // The bot phone's own reactions are the admin's review markers and are only stored. Its other messages (a "تم"
+  // typed on the bot phone) are checked like any captain's.
+  if (fromPhone && data.typeMessage === "reactionMessage") {
+    await storeRecord(idMessage, wid ?? str(senderData.sender) ?? "", timestamp, data, true);
     return;
   }
-  const sender = str(senderData.sender);
+  const sender = fromPhone ? wid ?? botWid ?? str(senderData.sender) : str(senderData.sender);
   if (!sender) return;
   await storeRecord(idMessage, sender, timestamp, data, false);
   if (incomingHandler) {
@@ -314,11 +314,12 @@ export async function requestRecentGroupHistory(hours: number): Promise<{ batche
     if (!id || !timestamp || timestamp < cutoff) continue;
     const data = toPipelineData(entry);
     if (!data) continue;
-    const fromMe = entry.type === "outgoing";
-    if (fromMe && data.typeMessage !== "reactionMessage") continue;
-    const sender = fromMe ? botWid ?? str(entry.senderId) ?? "" : str(entry.senderId) ?? "";
+    const outgoing = entry.type === "outgoing";
+    // Messages the app itself sent through the API are not the bot phone's own.
+    if (outgoing && entry.sendByApi === true) continue;
+    const sender = outgoing ? botWid ?? str(entry.senderId) ?? "" : str(entry.senderId) ?? "";
     if (!sender) continue;
-    await storeRecord(id, sender, timestamp, data, fromMe);
+    await storeRecord(id, sender, timestamp, data, outgoing && data.typeMessage === "reactionMessage");
     messages += 1;
     oldest = oldest === null ? timestamp : Math.min(oldest, timestamp);
   }

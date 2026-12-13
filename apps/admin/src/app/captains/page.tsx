@@ -9,7 +9,7 @@ import { CaptainWeekSheet, WeeklyStatements, type AllCaptainsWeek } from "../sta
 // Every captain in one list; "إدارة الكابتن" opens that captain's top-up form, account statement and account actions.
 
 type AdjustAction = "credit" | "debit" | "debit_all";
-type CaptainTab = "available" | "inactive" | "removed";
+type CaptainTab = "available" | "inactive" | "removed" | "negative";
 
 export default function CaptainsPage() {
   const { token, missing } = useAdminToken();
@@ -52,15 +52,19 @@ export default function CaptainsPage() {
   const available = captains.filter((captain) => captain.status === "ACTIVE" && inGroup(captain));
   const inactive = captains.filter((captain) => captain.status !== "ACTIVE");
   const removed = captains.filter((captain) => captain.status === "ACTIVE" && !inGroup(captain));
+  // Everyone whose balance went below zero, active or not, most negative first.
+  const negative = captains.filter((captain) => captain.balanceJod < 0);
+  const negativeTotal = negative.reduce((sum, captain) => sum + captain.balanceJod, 0);
   const tabCounts: Record<CaptainTab, number> = {
     available: available.length,
     inactive: inactive.length,
-    removed: removed.length
+    removed: removed.length,
+    negative: negative.length
   };
-  const tabLists: Record<CaptainTab, Captain[]> = { available, inactive, removed };
+  const tabLists: Record<CaptainTab, Captain[]> = { available, inactive, removed, negative };
   const visibleCaptains = tabLists[tab]
     .filter((captain) => matchesCaptain(captain, query))
-    .sort((left, right) => right.balanceJod - left.balanceJod);
+    .sort((left, right) => tab === "negative" ? left.balanceJod - right.balanceJod : right.balanceJod - left.balanceJod);
 
   return (
     <AdminFrame title="إدارة الكباتن" subtitle="كل الكباتن عندك. حدد نوع حساب كل كابتن (منتج أو مستهلك)، واكبس «إدارة الكابتن» لتشحن رصيده أو تخصم منه أو تشوف كشف حسابه.">
@@ -76,7 +80,8 @@ export default function CaptainsPage() {
           {([
             ["available", "المتاحين"],
             ["inactive", "غير المفعلين"],
-            ["removed", "تمت إزالتهم"]
+            ["removed", "تمت إزالتهم"],
+            ["negative", "رصيدهم سالب"]
           ] as Array<[CaptainTab, string]>).map(([key, label]) => (
             <button
               key={key}
@@ -90,6 +95,9 @@ export default function CaptainsPage() {
             </button>
           ))}
         </div>
+        {tab === "negative" && negative.length > 0 && (
+          <p className="hint">مجموع الرصيد السالب: <b>{money(negativeTotal)} د.أ</b> على {negative.length} كابتن.</p>
+        )}
         <div className="table-wrap captain-list">
           <table><thead><tr><th>الكابتن / الهاتف</th><th>الرصيد</th><th>الحالة</th><th>نوع الحساب</th><th>إجراءات</th></tr></thead>
             <tbody>{visibleCaptains.map((captain) => (
@@ -116,7 +124,9 @@ export default function CaptainsPage() {
                     ? "ما في كباتن متاحين بالجروب."
                     : tab === "inactive"
                       ? "كل الحسابات مفعلة."
-                      : "ما في كباتن تمت إزالتهم من الجروب."}
+                      : tab === "negative"
+                        ? "ما في حدا رصيده سالب."
+                        : "ما في كباتن تمت إزالتهم من الجروب."}
             </div>
           )}
         </div>
@@ -159,7 +169,7 @@ function CaptainRow({ captain, token, open, busy, tab, onToggle, perform, onErro
           ))}
         </div></td>
         <td data-label="إجراءات"><div className="row-actions">
-          {tab !== "available" && (
+          {(tab === "inactive" || tab === "removed") && (
             <button type="button" className="button small primary" disabled={busy} onClick={() => void perform(async () => {
               const result = await api<{ added: boolean; alreadyIn: boolean; error?: string }>(
                 `/admin/captains/${captain.id}/add-to-group`,

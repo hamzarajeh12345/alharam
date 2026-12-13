@@ -692,9 +692,10 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   const isCaptainConfirmation = Boolean(quotedJob);
   // Admin numbers are never deleted or balance-checked, but an admin who also has a captain account still posts
   // orders that earn them the commission.
-  // Only the numbers in the admin panel's list, and the bot's own number, are never checked.
+  // Only the numbers in the admin panel's list are never checked.
   const permissions = await getBotPermissions();
-  const excludedAdmin = permissions.extraAdminPhones.includes(senderPhone) || getBotPhone() === senderPhone;
+  // The bot number is checked like any captain: its "تم" without balance gets ❎ too.
+  const excludedAdmin = permissions.extraAdminPhones.includes(senderPhone);
   if (!excludedAdmin && permissions.deleteAllExceptAdmins) {
     await deleteRejectedReplyMessage(messageId);
     return;
