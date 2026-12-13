@@ -1002,36 +1002,37 @@ export type JobItem = { priceDinars: number; category: JobCategory; line: number
  * any price is still charged the minimum, so it is never skipped.
  */
 export function jobItemsFromText(text: string): JobItem[] {
+  // Every price starts its own part with its own commission, even inside one post: the lines under a price (up to
+  // the next price) say what it is for, and lines above the first price belong to the first part.
   const lines = text.split(/\r?\n/);
-  const priced = lines.map((line, index) => ({ line, index, priceDinars: extractPriceAfterLabel(line) }))
-    .filter((entry): entry is { line: string; index: number; priceDinars: number } => entry.priceDinars !== null);
-  const postIsOrder = isOrder(text);
-  const postHasRider = mentionsRider(text);
-  const explicitOrder = priced.some((entry) => isOrder(entry.line));
-  const explicitRider = priced.some((entry) => mentionsRider(entry.line));
-  const items: JobItem[] = [];
-  for (const entry of priced) {
-    let order = isOrder(entry.line);
-    let rider = mentionsRider(entry.line);
-    if (!order && !rider) {
-      // A price on a line of its own belongs to whatever the post names that has no price of its own.
-      order = postIsOrder && !explicitOrder;
-      rider = (postHasRider && !explicitRider) || !order;
-    }
-    if (order && rider && entry.priceDinars >= 2) {
-      // One price for both is split in half: "بنت واوردر السعر 10" is a 5 rider and a 5 order.
-      const orderPrice = Math.floor(entry.priceDinars / 2);
-      items.push({ priceDinars: orderPrice, category: JobCategory.ORDER, line: entry.index });
-      items.push({ priceDinars: entry.priceDinars - orderPrice, category: JobCategory.RIDER, line: entry.index });
-    } else if (order) {
-      items.push({ priceDinars: entry.priceDinars, category: JobCategory.ORDER, line: entry.index });
+  const sections: Array<{ priceDinars: number; index: number; text: string }> = [];
+  let preamble = "";
+  for (const [index, line] of lines.entries()) {
+    const priceDinars = extractPriceAfterLabel(line);
+    if (priceDinars !== null) {
+      sections.push({ priceDinars, index, text: sections.length ? line : `${preamble}\n${line}` });
+    } else if (sections.length) {
+      sections[sections.length - 1].text += `\n${line}`;
     } else {
-      items.push({ priceDinars: entry.priceDinars, category: JobCategory.RIDER, line: entry.index });
+      preamble += `\n${line}`;
     }
   }
-  if (items.length === 0 && postIsOrder) {
+  const items: JobItem[] = [];
+  for (const section of sections) {
+    const order = isOrder(section.text);
+    const rider = mentionsRider(section.text) || !order;
+    if (order && rider && section.priceDinars >= 2) {
+      // One price for both is split in half: "بنت واوردر السعر 10" is a 5 rider and a 5 order.
+      const orderPrice = Math.floor(section.priceDinars / 2);
+      items.push({ priceDinars: orderPrice, category: JobCategory.ORDER, line: section.index });
+      items.push({ priceDinars: section.priceDinars - orderPrice, category: JobCategory.RIDER, line: section.index });
+    } else {
+      items.push({ priceDinars: section.priceDinars, category: order ? JobCategory.ORDER : JobCategory.RIDER, line: section.index });
+    }
+  }
+  if (items.length === 0 && isOrder(text)) {
     items.push({ priceDinars: 1, category: JobCategory.ORDER, line: -1 });
-    if (postHasRider) items.push({ priceDinars: 1, category: JobCategory.RIDER, line: -1 });
+    if (mentionsRider(text)) items.push({ priceDinars: 1, category: JobCategory.RIDER, line: -1 });
   }
   return items;
 }

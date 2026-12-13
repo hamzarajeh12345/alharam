@@ -45,3 +45,14 @@ test("one price for an order and anyone else is split in half", () => {
   ]);
   assert.deepEqual(jobItemsFromText("بنت من خلدا لاربد\nالسعر 5"), [{ priceDinars: 5, category: JobCategory.RIDER }]);
 });
+
+test("every price is its own part, typed by the lines under it", () => {
+  assert.deepEqual(jobItemsFromText("السعر 5\nراكب من خلدا\nالسعر 5\nاوردر من خلدا"), [
+    { priceDinars: 5, category: JobCategory.RIDER },
+    { priceDinars: 5, category: JobCategory.ORDER }
+  ]);
+  assert.deepEqual(jobItemsFromText("السعر 10\nاوردر\nالسعر 7\nبنت"), [
+    { priceDinars: 10, category: JobCategory.ORDER },
+    { priceDinars: 7, category: JobCategory.RIDER }
+  ]);
+});
