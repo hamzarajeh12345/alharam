@@ -180,9 +180,9 @@ export async function updateParticipantsViaSocket(phones: string[], action: "add
   return { done, failed };
 }
 
-export async function sendPrivateViaSocket(phone: string, message: string): Promise<void> {
-  if (status !== "connected") throw new WhatsAppNotConnectedError();
-  await greenApi("sendMessage", { chatId: `${phone}@c.us`, message });
+/** The bot works only in the configured group: it never sends private messages. */
+export async function sendPrivateViaSocket(phone: string, _message: string): Promise<void> {
+  console.info(`Private message to ${phone} not sent: the bot works only in the group.`);
 }
 
 export async function sendViaSocket(message: string): Promise<void> {
