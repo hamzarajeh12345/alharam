@@ -305,7 +305,7 @@ export async function handleGreenApiWebhook(body: Json): Promise<void> {
 export async function requestRecentGroupHistory(hours: number): Promise<{ batches: number; messages: number; reachedBack: string | null; complete: boolean }> {
   const groupId = connectedGroup();
   const cutoff = Math.floor(Date.now() / 1000) - hours * 60 * 60;
-  const history = await greenApi<Json[]>("getChatHistory", { chatId: groupId, count: Math.min(1000, Math.max(100, hours * 60)) });
+  const history = await greenApi<Json[]>("getChatHistory", { chatId: groupId, count: 100 });
   let messages = 0;
   let oldest: number | null = null;
   for (const entry of Array.isArray(history) ? history : []) {
