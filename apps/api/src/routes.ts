@@ -1,3 +1,4 @@
+import { repairOrderCommissions } from "./order-commission-repair";
 import bcrypt from "bcryptjs";
 import { LedgerType, Prisma } from "@prisma/client";
 import { Router } from "express";
@@ -829,6 +830,16 @@ router.get("/admin/whatsapp/pending-events", requireAuth("admin"), async (_req, 
     select: { eventId: true, payload: true, attempts: true, lastError: true, createdAt: true }
   });
   res.json({ events });
+});
+
+/** Re-reads every order with 1 دينار per five; ?apply=1 corrects them once and charges charged captains the difference. */
+router.post("/admin/commission-audit/order-commissions", requireAuth("admin"), async (req, res) => {
+  try {
+    res.json(await repairOrderCommissions(req.query.apply === "1"));
+  } catch (error) {
+    console.error("Order commission repair failed:", error);
+    res.status(502).json({ error: error instanceof Error ? error.message : "تعذر تصحيح العمولات." });
+  }
 });
 
 /** "تم" replies liked by the order owner since Thursday and never charged; ?apply=1 charges them once, even below zero. */
