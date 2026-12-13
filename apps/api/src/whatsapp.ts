@@ -225,7 +225,7 @@ async function recordJobFromMessage(
   const orderPriceDinars = items
     .filter((item) => item.category === JobCategory.ORDER)
     .reduce((sum, item) => sum + item.priceDinars, 0);
-  const priceDinars = riderPriceDinars + orderPriceDinars;
+  const priceDinars = jobPriceDinars(items);
   if (!Number.isSafeInteger(priceDinars) || priceDinars > 2_147_483_647) {
     throw new Error("The WhatsApp job price exceeds the supported range.");
   }
@@ -993,27 +993,51 @@ function isExcludedAdminPhone(phone: string): boolean {
     .some((value) => phoneFromChatId(value) === phone);
 }
 
+export type JobItem = { priceDinars: number; category: JobCategory; line: number };
+
 /**
- * Reads every priced line of a post. A line counts as an order when it says اوردر in any form (اوردر، الاوردر،
- * اوردرين، اوردرات، الاوردرات), or when the post is an order and the line names no rider. A post that says اوردر
- * without any price is still an order, charged the minimum one commission so it is never skipped.
+ * Reads every priced line of a post. Only اوردر in its forms (اوردر، الاوردر، اوردرين، اوردرات، الاوردرات) is an
+ * order; anyone else (بنت، راكب، شب، ارسال...) is a rider. A price for both an order and a rider ("اوردر وبنت
+ * السعر 5") charges both commissions on that price: 1 + 0.75 = 1.75 per five dinars. A post that says اوردر without
+ * any price is still charged the minimum, so it is never skipped.
  */
-export function jobItemsFromText(text: string): Array<{ priceDinars: number; category: JobCategory }> {
+export function jobItemsFromText(text: string): JobItem[] {
+  const lines = text.split(/\r?\n/);
+  const priced = lines.map((line, index) => ({ line, index, priceDinars: extractPriceAfterLabel(line) }))
+    .filter((entry): entry is { line: string; index: number; priceDinars: number } => entry.priceDinars !== null);
   const postIsOrder = isOrder(text);
   const postHasRider = mentionsRider(text);
-  const items = text.split(/\r?\n/).map((line) => {
-    const priceDinars = extractPriceAfterLabel(line);
-    if (priceDinars === null) return null;
-    const lineIsOrder = isOrder(line) || (postIsOrder && !mentionsRider(line) && !postHasRider);
-    return { priceDinars, category: lineIsOrder ? JobCategory.ORDER : JobCategory.RIDER };
-  }).filter((item) => item !== null);
-  if (items.length === 0 && postIsOrder) return [{ priceDinars: 1, category: JobCategory.ORDER }];
+  const explicitOrder = priced.some((entry) => isOrder(entry.line));
+  const explicitRider = priced.some((entry) => mentionsRider(entry.line));
+  const items: JobItem[] = [];
+  for (const entry of priced) {
+    let order = isOrder(entry.line);
+    let rider = mentionsRider(entry.line);
+    if (!order && !rider) {
+      // A price on a line of its own belongs to whatever the post names that has no price of its own.
+      order = postIsOrder && !explicitOrder;
+      rider = (postHasRider && !explicitRider) || !order;
+    }
+    if (order) items.push({ priceDinars: entry.priceDinars, category: JobCategory.ORDER, line: entry.index });
+    if (rider) items.push({ priceDinars: entry.priceDinars, category: JobCategory.RIDER, line: entry.index });
+  }
+  if (items.length === 0 && postIsOrder) {
+    items.push({ priceDinars: 1, category: JobCategory.ORDER, line: -1 });
+    if (postHasRider) items.push({ priceDinars: 1, category: JobCategory.RIDER, line: -1 });
+  }
   return items;
 }
 
+/** The post's price: each priced line counted once, even when it pays for an order and a rider together. */
+export function jobPriceDinars(items: JobItem[]): number {
+  const byLine = new Map<number, number>();
+  for (const item of items) byLine.set(item.line, item.priceDinars);
+  return [...byLine.values()].reduce((sum, price) => sum + price, 0);
+}
+
 function mentionsRider(text: string): boolean {
-  const normalized = text.replace(/[أإآ]/g, "ا").replace(/[\u064B-\u065F\u0670]/g, "");
-  return /(?:راكب|ركاب|كرسي|برايفت|بريفت)/u.test(normalized);
+  const normalized = text.replace(/[أإآ]/g, "ا").replace(/[\u064B-\u065F\u0670]/g, "").replace(/ـ/g, "").replace(/ة/g, "ه");
+  return /(?:^|[^\p{L}])(?:[وبل])?(?:ال)?(?:راكب(?:ين|ه)?|ركاب|بنت(?:ين)?|بنات|شب|شبين|شباب|ولد|اولاد|طالب(?:ه|ين|ات)?|طلاب|كرسي|برايفت|بريفت|ارسال(?:يه)?|طرد|مشوار|سيده|مدام|عيله|عائله|نفر(?:ين)?|شخص(?:ين)?|اشخاص|زلمه|رجال|امراه|ختيار(?:ه)?|طفل|اطفال|ست)(?=$|[^\p{L}])/u.test(normalized);
 }
 
 function isOrder(text: string): boolean {

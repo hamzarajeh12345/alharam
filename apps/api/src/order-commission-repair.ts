@@ -1,9 +1,9 @@
 import { JobCategory, LedgerType, Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { calculateCommissionFils } from "./pricing";
-import { jobItemsFromText } from "./whatsapp";
+import { jobItemsFromText, jobPriceDinars, type JobItem } from "./whatsapp";
 
-const RUN_ID = "2026-12-13-order-commission-one-jod-per-five-once";
+const RUN_ID = "2026-12-13-order-and-rider-commission-rules-once";
 
 type Fix = {
   jobId: string;
@@ -39,9 +39,10 @@ export async function repairOrderCommissions(apply: boolean) {
   for (const job of jobs) {
     const text = job.sourceText ?? "";
     const items = jobItemsFromText(text);
-    if (!items.some((item) => item.category === JobCategory.ORDER)) continue;
+    if (!items.some((item) => item.category === JobCategory.ORDER) && job.orderCommissionFils === 0) continue;
+    if (!items.length) continue;
     const data = splitFor(items, settings.riderCommissionPerFiveFils, settings.orderCommissionPerFiveFils);
-    if (data.commissionFils <= job.commissionFils) continue;
+    if (data.commissionFils === job.commissionFils) continue;
     const charged = job.replies.filter((reply) => reply.status === "CHARGED");
     const canceled = job.replies.filter((reply) => reply.status === "CANCELED");
     const fix: Fix = {
@@ -78,13 +79,13 @@ export async function repairOrderCommissions(apply: boolean) {
     applied: apply,
     ordersCorrected: fixes.filter((fix) => !fix.skippedReason).length,
     chargedOrdersCorrected: chargedFixes.length,
-    extraChargedJod: chargedFixes.reduce((sum, fix) => sum + fix.newCommissionJod - fix.oldCommissionJod, 0),
+    netChangeJod: chargedFixes.reduce((sum, fix) => sum + fix.newCommissionJod - fix.oldCommissionJod, 0),
     skipped: fixes.filter((fix) => fix.skippedReason).length,
     fixes
   };
 }
 
-function splitFor(items: Array<{ priceDinars: number; category: JobCategory }>, riderPerFive: number, orderPerFive: number) {
+function splitFor(items: JobItem[], riderPerFive: number, orderPerFive: number) {
   const riders = items.filter((item) => item.category === JobCategory.RIDER).map((item) => item.priceDinars);
   const orders = items.filter((item) => item.category === JobCategory.ORDER).map((item) => item.priceDinars);
   const riderPriceDinars = riders.reduce((sum, price) => sum + price, 0);
@@ -92,7 +93,7 @@ function splitFor(items: Array<{ priceDinars: number; category: JobCategory }>, 
   const riderCommissionFils = calculateCommissionFils(riders, riderPerFive);
   const orderCommissionFils = calculateCommissionFils(orders, orderPerFive);
   return {
-    priceDinars: riderPriceDinars + orderPriceDinars,
+    priceDinars: jobPriceDinars(items),
     riderPriceDinars,
     orderPriceDinars,
     category: riderPriceDinars > 0 && orderPriceDinars > 0 ? JobCategory.MIXED : orderPriceDinars > 0 ? JobCategory.ORDER : JobCategory.RIDER,
