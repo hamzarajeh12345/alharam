@@ -85,6 +85,31 @@ export async function repairOrderCommissions(apply: boolean) {
   };
 }
 
+/**
+ * Sets one order's rider and order prices by hand (for example "ارسال و اوردر 30" that is a 25 airport ride and a
+ * 5 order) and, when it was charged once, moves the commission difference between the captain and the owner.
+ */
+export async function setJobSplit(jobId: string, riderPriceDinars: number, orderPriceDinars: number) {
+  return prisma.$transaction(async (tx) => {
+    const settings = await tx.appSettings.findUniqueOrThrow({ where: { id: "default" } });
+    const job = await tx.whatsAppJob.findUniqueOrThrow({
+      where: { id: jobId },
+      select: { id: true, status: true, commissionFils: true, replies: { select: { status: true, captainId: true } } }
+    });
+    if (job.replies.some((reply) => reply.status === "CANCELED") ||
+      job.replies.filter((reply) => reply.status === "CHARGED").length !== (job.status === "CHARGED" ? 1 : 0)) {
+      throw new Error("الطلب انخصم وانعكس أكثر من مرة؛ بدها مراجعة يدوية.");
+    }
+    const items: JobItem[] = [];
+    if (riderPriceDinars > 0) items.push({ priceDinars: riderPriceDinars, category: JobCategory.RIDER, line: 0 });
+    if (orderPriceDinars > 0) items.push({ priceDinars: orderPriceDinars, category: JobCategory.ORDER, line: 1 });
+    if (!items.length) throw new Error("أدخل سعر الراكب أو الأوردر.");
+    const data = splitFor(items, settings.riderCommissionPerFiveFils, settings.orderCommissionPerFiveFils);
+    await applyFix(tx, job, data);
+    return { jobId, oldCommissionJod: job.commissionFils / 1000, newCommissionJod: data.commissionFils / 1000 };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60_000, maxWait: 10_000 });
+}
+
 function splitFor(items: JobItem[], riderPerFive: number, orderPerFive: number) {
   const riders = items.filter((item) => item.category === JobCategory.RIDER).map((item) => item.priceDinars);
   const orders = items.filter((item) => item.category === JobCategory.ORDER).map((item) => item.priceDinars);

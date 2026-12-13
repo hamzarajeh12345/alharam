@@ -1,4 +1,4 @@
-import { repairOrderCommissions } from "./order-commission-repair";
+import { repairOrderCommissions, setJobSplit } from "./order-commission-repair";
 import bcrypt from "bcryptjs";
 import { LedgerType, Prisma } from "@prisma/client";
 import { Router } from "express";
@@ -830,6 +830,23 @@ router.get("/admin/whatsapp/pending-events", requireAuth("admin"), async (_req, 
     select: { eventId: true, payload: true, attempts: true, lastError: true, createdAt: true }
   });
   res.json({ events });
+});
+
+/** Sets one order's rider and order prices by hand and moves the commission difference if it was charged. */
+router.post("/admin/jobs/:id/split", requireAuth("admin"), async (req, res) => {
+  const parsed = z.object({
+    riderPriceDinars: z.number().int().min(0).max(10_000),
+    orderPriceDinars: z.number().int().min(0).max(10_000)
+  }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "أدخل سعر الراكب والأوردر." });
+    return;
+  }
+  try {
+    res.json(await setJobSplit(String(req.params.id), parsed.data.riderPriceDinars, parsed.data.orderPriceDinars));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : "تعذر تعديل الطلب." });
+  }
 });
 
 /** Re-reads every order with 1 دينار per five; ?apply=1 corrects them once and charges charged captains the difference. */
