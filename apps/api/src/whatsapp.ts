@@ -217,10 +217,7 @@ async function recordJobFromMessage(
   text: string,
   createdAt?: Date
 ): Promise<boolean> {
-  const items = text.split(/\r?\n/).map((line) => {
-    const priceDinars = extractPriceAfterLabel(line);
-    return priceDinars === null ? null : { priceDinars, category: isOrder(line) ? JobCategory.ORDER : JobCategory.RIDER };
-  }).filter((item) => item !== null);
+  const items = jobItemsFromText(text);
   if (items.length === 0) return false;
   const riderPriceDinars = items
     .filter((item) => item.category === JobCategory.RIDER)
@@ -996,12 +993,35 @@ function isExcludedAdminPhone(phone: string): boolean {
     .some((value) => phoneFromChatId(value) === phone);
 }
 
+/**
+ * Reads every priced line of a post. A line counts as an order when it says اوردر in any form (اوردر، الاوردر،
+ * اوردرين، اوردرات، الاوردرات), or when the post is an order and the line names no rider. A post that says اوردر
+ * without any price is still an order, charged the minimum one commission so it is never skipped.
+ */
+export function jobItemsFromText(text: string): Array<{ priceDinars: number; category: JobCategory }> {
+  const postIsOrder = isOrder(text);
+  const postHasRider = mentionsRider(text);
+  const items = text.split(/\r?\n/).map((line) => {
+    const priceDinars = extractPriceAfterLabel(line);
+    if (priceDinars === null) return null;
+    const lineIsOrder = isOrder(line) || (postIsOrder && !mentionsRider(line) && !postHasRider);
+    return { priceDinars, category: lineIsOrder ? JobCategory.ORDER : JobCategory.RIDER };
+  }).filter((item) => item !== null);
+  if (items.length === 0 && postIsOrder) return [{ priceDinars: 1, category: JobCategory.ORDER }];
+  return items;
+}
+
+function mentionsRider(text: string): boolean {
+  const normalized = text.replace(/[أإآ]/g, "ا").replace(/[\u064B-\u065F\u0670]/g, "");
+  return /(?:راكب|ركاب|كرسي|برايفت|بريفت)/u.test(normalized);
+}
+
 function isOrder(text: string): boolean {
   const normalized = text
     .replace(/[أإآ]/g, "ا")
     .replace(/[\u064B-\u065F\u0670]/g, "")
-    .replace(/[إ]/g, "ا");
-  return /(?:ال)?اوردر(?:ين|ات)?/i.test(normalized);
+    .replace(/ـ/g, "");
+  return /اوردر|order/iu.test(normalized);
 }
 
 /**
