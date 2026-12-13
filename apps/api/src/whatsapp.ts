@@ -1004,10 +1004,16 @@ function isOrder(text: string): boolean {
   return /(?:ال)?اوردر(?:ين|ات)?/i.test(normalized);
 }
 
-/** "تم" (any number of م), "TM", or just the price ("15", "السعر 15") all mean the captain takes the order. */
+/**
+ * Any message that starts with "تم" (whatever follows: "تم تم", "تم ان شاء الله", "تمام"), has the word "تم"
+ * anywhere, starts with "TM", or is just the price ("15", "السعر 15") means the captain takes the order.
+ */
 export function isConfirmation(text: string): boolean {
-  const compact = normalizeDigits(text).toLowerCase().replace(/ـ/g, "").replace(/[^\p{L}\p{N}]/gu, "");
-  return /^(?:تم+|tm+|(?:ال)?(?:سعر)?\d{1,3}(?:دنانير|دينار)?)$/u.test(compact);
+  const cleaned = normalizeDigits(text).toLowerCase().replace(/ـ/g, "");
+  const compact = cleaned.replace(/[^\p{L}\p{N}]/gu, "");
+  if (/^(?:تم|tm)/u.test(compact)) return true;
+  if (/(?:^|[^\p{L}])تم+(?:$|[^\p{L}])/u.test(cleaned)) return true;
+  return /^(?:(?:ال)?(?:سعر)?\d{1,3}(?:دنانير|دينار)?)$/u.test(compact);
 }
 
 function stringValue(value: unknown): string | undefined {
