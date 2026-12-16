@@ -4,6 +4,8 @@ import { calculateCommissionFils } from "./pricing";
 import { jobItemsFromText, jobPriceDinars, type JobItem } from "./whatsapp";
 
 const RUN_ID = "2026-12-13-split-order-and-rider-price-once";
+/** Re-reads riders too, so every post follows one commission per full five dinars (5–9 like 5, 10–14 like 10). */
+const ALL_JOBS_RUN_ID = "2026-12-16-every-job-one-commission-per-five-once";
 /** Orders whose prices the admin set by hand are never re-read. */
 const MANUAL_SPLIT_JOB_IDS = new Set(["cmxhkm89102vom02s8g2xto4k"]);
 
@@ -25,8 +27,9 @@ type Fix = {
  * already charged once, the captain pays the difference (even below zero) and the order owner receives it.
  * Orders that were charged, refunded and charged again are only reported. Runs once; ?apply=1 writes.
  */
-export async function repairOrderCommissions(apply: boolean) {
-  if (apply && await prisma.maintenanceRun.findUnique({ where: { id: RUN_ID } })) return { alreadyDone: true as const };
+export async function repairOrderCommissions(apply: boolean, allJobs = false) {
+  const runId = allJobs ? ALL_JOBS_RUN_ID : RUN_ID;
+  if (apply && await prisma.maintenanceRun.findUnique({ where: { id: runId } })) return { alreadyDone: true as const };
   const settings = await prisma.appSettings.findUniqueOrThrow({ where: { id: "default" } });
   const jobs = await prisma.whatsAppJob.findMany({
     where: { sourceText: { not: null } },
@@ -42,7 +45,7 @@ export async function repairOrderCommissions(apply: boolean) {
     if (MANUAL_SPLIT_JOB_IDS.has(job.id)) continue;
     const text = job.sourceText ?? "";
     const items = jobItemsFromText(text);
-    if (!items.some((item) => item.category === JobCategory.ORDER) && job.orderCommissionFils === 0) continue;
+    if (!allJobs && !items.some((item) => item.category === JobCategory.ORDER) && job.orderCommissionFils === 0) continue;
     if (!items.length) continue;
     const data = splitFor(items, settings.riderCommissionPerFiveFils, settings.orderCommissionPerFiveFils);
     if (data.commissionFils === job.commissionFils) continue;
@@ -66,7 +69,7 @@ export async function repairOrderCommissions(apply: boolean) {
 
   if (apply) {
     await prisma.$transaction(async (tx) => {
-      await tx.maintenanceRun.create({ data: { id: RUN_ID } });
+      await tx.maintenanceRun.create({ data: { id: runId } });
       for (const item of planned) {
         if (item.fix.skippedReason) continue;
         await applyFix(tx, item.job, item.data);

@@ -852,7 +852,7 @@ router.post("/admin/jobs/:id/split", requireAuth("admin"), async (req, res) => {
 /** Re-reads every order with 1 دينار per five; ?apply=1 corrects them once and charges charged captains the difference. */
 router.post("/admin/commission-audit/order-commissions", requireAuth("admin"), async (req, res) => {
   try {
-    res.json(await repairOrderCommissions(req.query.apply === "1"));
+    res.json(await repairOrderCommissions(req.query.apply === "1", req.query.all === "1"));
   } catch (error) {
     console.error("Order commission repair failed:", error);
     res.status(502).json({ error: error instanceof Error ? error.message : "تعذر تصحيح العمولات." });
