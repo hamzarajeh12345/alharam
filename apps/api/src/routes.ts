@@ -187,7 +187,7 @@ router.get("/captain/dashboard", requireAuth("captain"), async (req, res) => {
 });
 
 router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
-  const [captainCount, activeCaptainCount, toppedUpCaptainCount, aggregate, settings, latest] = await Promise.all([
+  const [captainCount, activeCaptainCount, toppedUpCaptainCount, aggregate, settings, latest, positiveBalances, negativeBalances] = await Promise.all([
     prisma.captain.count(),
     prisma.captain.count({ where: { status: "ACTIVE" } }),
     // Captains who have balance right now.
@@ -200,7 +200,10 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
       include: { captain: { select: { fullName: true, phone: true } } },
       orderBy: { createdAt: "desc" },
       take: 1000
-    })
+    }),
+    // What captains hold right now, and what the ones below zero owe.
+    prisma.captain.aggregate({ where: { balanceFils: { gt: 0 } }, _sum: { balanceFils: true }, _count: true }),
+    prisma.captain.aggregate({ where: { balanceFils: { lt: 0 } }, _sum: { balanceFils: true }, _count: true })
   ]);
   // The floor reserved for the next Thursday charge: what each active captain will pay (capped at their balance).
   const floorCaptains = settings.groupFloorFils > 0
@@ -228,6 +231,12 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
       lastChargedAt: lastFloorCharge?.completedAt ?? null
     },
     totalBalanceJod: fromFils(aggregate._sum.balanceFils ?? 0),
+    balances: {
+      positiveJod: fromFils(positiveBalances._sum.balanceFils ?? 0),
+      positiveCaptainCount: positiveBalances._count,
+      negativeJod: fromFils(negativeBalances._sum.balanceFils ?? 0),
+      negativeCaptainCount: negativeBalances._count
+    },
     settings: {
       groupFloorJod: fromFils(settings.groupFloorFils),
       riderCommissionPerFiveJod: fromFils(settings.riderCommissionPerFiveFils),

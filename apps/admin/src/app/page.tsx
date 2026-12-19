@@ -65,7 +65,7 @@ function auditLabel(entry: PhoneLookup["auditLog"][number]): string {
   if (entry.details?.passwordChanged) changes.push("تغيير كلمة المرور");
   return `تعديل الحساب: ${changes.join("، ") || "تغيير بيانات"}`;
 }
-type Overview = { captainCount: number; activeCaptainCount: number; toppedUpCaptainCount?: number; floorReserve?: { reservedJod: number; captainCount: number; lastChargedJod: number; lastChargedCaptainCount: number; lastChargedAt: string | null }; totalBalanceJod: number; settings: Settings; groupRemovalEnabled: boolean; latestActivity: Activity[] };
+type Overview = { balances?: { positiveJod: number; positiveCaptainCount: number; negativeJod: number; negativeCaptainCount: number }; captainCount: number; activeCaptainCount: number; toppedUpCaptainCount?: number; floorReserve?: { reservedJod: number; captainCount: number; lastChargedJod: number; lastChargedCaptainCount: number; lastChargedAt: string | null }; totalBalanceJod: number; settings: Settings; groupRemovalEnabled: boolean; latestActivity: Activity[] };
 type CommissionAudit = {
   checkedJobs: number;
   consistentJobs: number;
@@ -723,6 +723,13 @@ export default function AdminHome() {
         <section id="overview" className="metric-grid">
           <Metric icon={<Users size={20} />} label="الكباتن المفعّلين" value={overview?.activeCaptainCount ?? 0} color="blue" detail="الحسابات المش مفعّلة مخفية" onClick={() => { window.location.href = "/captains"; }} />
           <Metric icon={<CircleDollarSign size={20} />} label="الكباتن الي شاحنين" value={overview?.toppedUpCaptainCount ?? 0} color="green" detail="الكباتن اللي رصيدهم أكثر من صفر" onClick={() => { window.location.href = "/captains"; }} />
+          <Metric
+            icon={<Wallet size={20} />}
+            label="مجموع أرصدة الكباتن"
+            value={`${overview?.balances?.positiveJod ?? 0} د.أ`}
+            color="green"
+            detail={`مع ${overview?.balances?.positiveCaptainCount ?? 0} كابتن رصيدهم فوق الصفر · السالب: ${overview?.balances?.negativeJod ?? 0} د.أ على ${overview?.balances?.negativeCaptainCount ?? 0} كابتن · الصافي: ${overview?.totalBalanceJod ?? 0} د.أ`}
+          />
           <Metric
             icon={<CircleDollarSign size={20} />}
             label="الأرضية المحجوزة للأسبوع الجاي"
