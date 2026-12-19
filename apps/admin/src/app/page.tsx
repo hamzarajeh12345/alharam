@@ -147,8 +147,10 @@ export default function AdminHome() {
   const [commissionAudit, setCommissionAudit] = useState<CommissionAudit | null>(null);
   const [diagnosePhone, setDiagnosePhone] = useState("");
   const [whatsAppLink, setWhatsAppLink] = useState<WhatsAppLink | null>(null);
-  const [statementQuery, setStatementQuery] = useState<{ view: "captains" | "profit" | "phone"; phone: string; key: number } | null>(null);
+  const [statementQuery, setStatementQuery] = useState<{ view: "captains" | "profit" | "phone"; phone: string; key: number; from?: string; to?: string } | null>(null);
   const [statementPhone, setStatementPhone] = useState("");
+  const [statementFrom, setStatementFrom] = useState("");
+  const [statementTo, setStatementTo] = useState("");
   const [auditPhone, setAuditPhone] = useState("");
   const [phoneLookup, setPhoneLookup] = useState<PhoneLookup | null>(null);
 
@@ -223,6 +225,12 @@ export default function AdminHome() {
     if (!token) return;
     void api<WhatsAppLink>("/admin/whatsapp-link", token).then(setWhatsAppLink).catch(() => undefined);
   }, [token]);
+
+  /** Both dates or none: one date alone is completed with the other, so a single day can be picked. */
+  function statementRange(): { from?: string; to?: string } {
+    if (!statementFrom && !statementTo) return {};
+    return { from: statementFrom || statementTo, to: statementTo || statementFrom };
+  }
 
   async function runPhoneLookup() {
     setBusy(true);
@@ -891,11 +899,17 @@ export default function AdminHome() {
           </article>
           <article className="panel" style={{ gridColumn: "1 / -1" }}>
             <div className="panel-heading"><span className="panel-icon"><Wallet size={19} /></span><div><h2>كشف حساب الكباتن</h2><p>الإنتاج والاستهلاك والشحن والسحب والأرضيات وصافي الربح لكل الكباتن بكبسة وحدة</p></div></div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", margin: "8px 0 4px" }}>
+              <label style={{ ...dateLabelStyle, color: "inherit" }}>من تاريخ <input style={dateInputStyle} type="date" value={statementFrom} max={statementTo || undefined} onChange={(event) => setStatementFrom(event.target.value)} /></label>
+              <label style={{ ...dateLabelStyle, color: "inherit" }}>إلى تاريخ <input style={dateInputStyle} type="date" value={statementTo} min={statementFrom || undefined} onChange={(event) => setStatementTo(event.target.value)} /></label>
+              {(statementFrom || statementTo) && <button type="button" className="button ghost" onClick={() => { setStatementFrom(""); setStatementTo(""); }}>مسح التاريخ</button>}
+            </div>
+            <p className="hint">حدد التاريخين لكشف فترة معينة، أو اتركهم فاضيين للكشف الأسبوعي.</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end", margin: "8px 0 12px" }}>
-              <button type="button" className="button primary" onClick={() => setStatementQuery({ view: "captains", phone: "", key: Date.now() })}>كشف الكباتن</button>
-              <button type="button" className="button primary" onClick={() => setStatementQuery({ view: "profit", phone: "", key: Date.now() })}>كشف صافي الربح</button>
+              <button type="button" className="button primary" onClick={() => setStatementQuery({ view: "captains", phone: "", key: Date.now(), ...statementRange() })}>كشف الكباتن</button>
+              <button type="button" className="button primary" onClick={() => setStatementQuery({ view: "profit", phone: "", key: Date.now(), ...statementRange() })}>كشف صافي الربح</button>
               <label style={{ ...dateLabelStyle, color: "inherit" }}>كشف حساب برقم الهاتف <input style={dateInputStyle} type="tel" inputMode="tel" dir="ltr" value={statementPhone} onChange={(event) => setStatementPhone(event.target.value)} placeholder="079xxxxxxx" /></label>
-              <button type="button" className="button primary" disabled={!statementPhone.trim()} onClick={() => setStatementQuery({ view: "phone", phone: statementPhone.trim(), key: Date.now() })}>بحث عن كشف الحساب</button>
+              <button type="button" className="button primary" disabled={!statementPhone.trim()} onClick={() => setStatementQuery({ view: "phone", phone: statementPhone.trim(), key: Date.now(), ...statementRange() })}>بحث عن كشف الحساب</button>
             </div>
             {statementQuery && (
               <WeeklyStatements<AllCaptainsWeek>
@@ -903,6 +917,7 @@ export default function AdminHome() {
                 load={(week) => {
                   const params = new URLSearchParams({ week: String(week) });
                   if (statementQuery.view === "phone") params.set("phone", statementQuery.phone);
+                  if (statementQuery.from && statementQuery.to) { params.set("from", statementQuery.from); params.set("to", statementQuery.to); }
                   return api<AllCaptainsWeek>(`/admin/statements?${params.toString()}`, token, { signal: AbortSignal.timeout(30000) });
                 }}
                 render={(page) => {

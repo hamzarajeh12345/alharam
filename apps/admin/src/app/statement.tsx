@@ -85,7 +85,7 @@ export type StatementJob = {
   dispute: StatementDispute | null;
 };
 
-export type WeekRange = { offset: number; start: string; end: string };
+export type WeekRange = { offset: number; start: string; end: string; custom?: boolean };
 
 /** What every weekly statement response carries. */
 export type WeekPage = { week: WeekRange; hasEarlier: boolean };
@@ -173,6 +173,7 @@ export function weekLabel(week: WeekRange): string {
 }
 
 function weekTitle(week: WeekRange): string {
+  if (week.custom) return "الفترة المحددة";
   return week.offset === 0 ? "هذا الأسبوع" : week.offset === 1 ? "الأسبوع الماضي" : `قبل ${week.offset} أسابيع`;
 }
 
@@ -289,7 +290,7 @@ export function WeeklyStatements<T extends WeekPage>({ load, render, pdfName, la
       </div>
       {error && <div role="alert" style={{ color: colors.minus, fontWeight: 700 }}>{error}</div>}
       {loading && <div style={{ color: colors.muted, textAlign: "center", fontWeight: 700 }}>جارٍ التحميل...</div>}
-      {!loading && last && (last.hasEarlier ? (
+      {!loading && last && !last.week.custom && (last.hasEarlier ? (
         <button type="button" style={{ ...button, width: "100%", fontSize: 15, padding: 14 }} onClick={() => void loadWeek(last.week.offset + 1)}>
           عرض المزيد · الأسبوع اللي قبله
         </button>

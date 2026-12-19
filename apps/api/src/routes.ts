@@ -7,7 +7,7 @@ import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth 
 import { chargeDroppedLikesSinceThursdayOnce, chargeTamWithOwnerLikeSinceThursday, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
 import { commissionUnits } from "./pricing";
-import { buildStatement, readWeekOffset, statementWeek, sumStatements, type StatementEntry } from "./statement";
+import { buildStatement, readWeekOffset, statementPeriod, statementWeek, sumStatements, type StatementEntry } from "./statement";
 import { loadStatementJobs } from "./statement-jobs";
 import { CAPTAIN_RESERVED_BALANCE_FILS, fromFils, hasSufficientCaptainReplyBalance, normalizePhone, phoneFromChatId, toFils } from "./money";
 import { getDeletionStatus, importGroupCaptains, isExcludedPhone } from "./whatsapp";
@@ -1046,7 +1046,22 @@ router.get("/admin/statements", requireAuth("admin"), async (req, res) => {
     }
     captainId = captain.id;
   }
-  const { week, hasEarlier, captains } = await loadStatementWeek(offset, captainId, captainId !== undefined);
+  // A date range ("from" and "to", YYYY-MM-DD in Amman time) replaces the week pager with one custom period.
+  let custom: { start: Date; end: Date } | null = null;
+  if (req.query.from !== undefined || req.query.to !== undefined) {
+    custom = statementPeriod(String(req.query.from ?? ""), String(req.query.to ?? ""));
+    if (!custom) {
+      res.status(400).json({ error: "حدد تاريخ البداية والنهاية بشكل صحيح." });
+      return;
+    }
+  }
+  const { week, hasEarlier, captains } = custom
+    ? {
+      week: { offset: 0, start: custom.start.toISOString(), end: custom.end.toISOString(), custom: true },
+      hasEarlier: false,
+      captains: await loadStatements(custom, captainId, captainId !== undefined)
+    }
+    : await loadStatementWeek(offset, captainId, captainId !== undefined);
   const jobs = captainId && captains[0] ? await loadStatementJobs(captainId, captains[0].entries ?? []) : undefined;
   res.json({
     week,

@@ -272,12 +272,27 @@ function AdjustForm({ captain, token, busy, perform }: {
 
 function StatementBox({ captain, token }: { captain: Captain; token: string; onError: (message: string) => void }) {
   const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [range, setRange] = useState<{ from: string; to: string } | null>(null);
+  const [key, setKey] = useState(0);
+  function show(withRange: boolean) {
+    setRange(withRange && (from || to) ? { from: from || to, to: to || from } : null);
+    setKey(Date.now());
+    setOpen(true);
+  }
   return (
     <div style={{ display: "grid", gap: 10 }}>
       <strong>كشف حساب</strong>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end" }}>
+        <label style={{ display: "grid", gap: 4, fontWeight: 700 }}>من تاريخ <input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
+        <label style={{ display: "grid", gap: 4, fontWeight: 700 }}>إلى تاريخ <input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
+        <button type="button" className="button ghost" disabled={!from && !to} onClick={() => show(true)}>كشف الفترة</button>
+      </div>
       {open ? (
         <WeeklyStatements<AllCaptainsWeek>
-          load={(week) => api<AllCaptainsWeek>(`/admin/statements?${new URLSearchParams({ week: String(week), phone: captain.phone }).toString()}`, token)}
+          key={key}
+          load={(week) => api<AllCaptainsWeek>(`/admin/statements?${new URLSearchParams({ week: String(week), phone: captain.phone, ...(range ?? {}) }).toString()}`, token)}
           render={(page) => {
             const found = page.captains[0];
             return found ? <CaptainWeekSheet page={{ ...page, captain: found, jobs: page.jobs ?? [] }} /> : <div>ما في كشف حساب لهذا الكابتن.</div>;
@@ -286,7 +301,7 @@ function StatementBox({ captain, token }: { captain: Captain; token: string; onE
           onClose={() => setOpen(false)}
         />
       ) : (
-        <button type="button" className="button ghost" onClick={() => setOpen(true)}><Wallet size={16} /> عرض كشف الحساب</button>
+        <button type="button" className="button ghost" onClick={() => show(false)}><Wallet size={16} /> عرض كشف الحساب</button>
       )}
     </div>
   );
