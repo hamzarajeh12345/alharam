@@ -36,7 +36,7 @@ export type MissedReply = {
 };
 
 /** Lists replies after `since` that the post's owner liked (👍) but that are not charged, with why. Read-only. */
-export async function findMissedLikedReplies(since: Date): Promise<{ liked: number; charged: number; missed: MissedReply[]; chargedIds: string[]; ignored: Record<string, number> }> {
+export async function findMissedLikedReplies(since: Date): Promise<{ hundred: unknown; liked: number; charged: number; missed: MissedReply[]; chargedIds: string[]; ignored: Record<string, number> }> {
   const fromTs = Math.floor(since.getTime() / 1000);
   const history = (await fetchGroupHistory(50000)).filter((entry) => Number(entry.timestamp ?? 0) >= fromTs - 3 * 86400);
   const byId = new Map<string, Rec>();
@@ -64,6 +64,23 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
     const actor = await phoneOf(str(entry.senderId));
     if (!target || !actor) continue;
     latest.set(`${actor}|${target}`, { actor, target, reaction, ts: Number(entry.timestamp ?? 0) });
+  }
+  // Every reply with a 💯 from the bot phone (the admin's own marks and the audit's): is it charged?
+  const hundred = { total: 0, charged: 0, notCharged: [] as Array<{ id: string; at: string; status: string | null; text: string; post: string }> };
+  for (const { actor, target, reaction, ts } of latest.values()) {
+    if (reaction !== "\u{1F4AF}" || actor !== "962790905611" || ts < fromTs) continue;
+    hundred.total += 1;
+    const stored = await prisma.whatsAppReply.findUnique({ where: { messageId: target }, select: { status: true } });
+    if (stored?.status === "CHARGED") { hundred.charged += 1; continue; }
+    const r = byId.get(target);
+    const p = r ? quotedId(r) : undefined;
+    hundred.notCharged.push({
+      id: target,
+      at: r ? new Date(Number(r.timestamp ?? 0) * 1000).toISOString() : "",
+      status: stored?.status ?? null,
+      text: r ? textOf(r).slice(0, 40) : "",
+      post: p && byId.get(p) ? textOf(byId.get(p)!).slice(0, 80) : ""
+    });
   }
   let liked = 0;
   let charged = 0;
@@ -128,7 +145,7 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
       fullPostText: postText
     });
   }
-  return { liked, charged, missed, chargedIds, ignored: { ...ignored, otherOwnerReactions: otherOwnerReactions as unknown as number } };
+  return { hundred, liked, charged, missed, chargedIds, ignored: { ...ignored, otherOwnerReactions: otherOwnerReactions as unknown as number } };
 }
 
 async function ensureCaptain(phone: string, created: string[]): Promise<{ id: string; status: string }> {
