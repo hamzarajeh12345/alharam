@@ -8,7 +8,9 @@ export function extractPriceAfterLabel(line: string): number | null {
   const ridePrice = /(?:^|[^\p{L}])(?:[وبف])?(?:ال)?(?:راكب(?:ين)?|ركاب|[اأإآ]وردر(?:ين|ات)?)\s*(?:[:：=-]\s*)?(?:بـ?\s*)?(\d{1,3})(?!\d)/u.exec(normalized);
   const trailingCurrencyPrice = /(?:^|[^\d])(\d{1,3})\s*(?:ليرة|ليرات|دينار|دنانير|ورقة|ورقات)\s*$/u.exec(normalized);
   const hasRoute = /(?:^|\s)من\s+\S.*\s+(?:(?:لل|ل)\S+|(?:الى|إلى)\s+\S+)/u.test(normalized);
-  const match = labeledPrice ?? ridePrice ?? (hasRoute ? trailingCurrencyPrice : null);
+  // A line that is only an amount and a currency ("5 دنانير", "٥ ليرات") is a price on its own.
+  const bareCurrencyLine = /^\s*[+]?\s*\d{1,3}\s*(?:ليرة|ليرات|دينار|دنانير|ورقة|ورقات)\s*$/u.test(normalized);
+  const match = labeledPrice ?? ridePrice ?? (hasRoute || bareCurrencyLine ? trailingCurrencyPrice : null);
   if (!match) return null;
   const amount = Number(match[1]);
   return Number.isSafeInteger(amount) && amount > 0 && amount <= 2_147_483_647
