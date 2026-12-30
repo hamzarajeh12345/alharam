@@ -69,10 +69,18 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
   let charged = 0;
   const missed: MissedReply[] = [];
   const chargedIds: string[] = [];
+  const otherOwnerReactions: Record<string, number> = {};
   const ignored = { noReplyStored: 0, notAReply: 0, postNotStored: 0, ownerUnknown: 0, notOwner: 0 };
   const seen = new Set<string>();
   for (const { actor, target, reaction, ts } of latest.values()) {
-    if (!isLikeReaction(reaction) || ts < fromTs || seen.has(target)) continue;
+    if (ts < fromTs || seen.has(target)) continue;
+    if (!isLikeReaction(reaction)) {
+      const r = byId.get(target);
+      const p = r ? quotedId(r) : undefined;
+      const post = p ? byId.get(p) : undefined;
+      if (post && (await phoneOf(str(post.senderId))) === actor) otherOwnerReactions[reaction || "(removed)"] = (otherOwnerReactions[reaction || "(removed)"] ?? 0) + 1;
+      continue;
+    }
     const reply = byId.get(target);
     if (!reply) { ignored.noReplyStored += 1; continue; }
     const postId = quotedId(reply);
@@ -120,7 +128,7 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
       fullPostText: postText
     });
   }
-  return { liked, charged, missed, chargedIds, ignored };
+  return { liked, charged, missed, chargedIds, ignored: { ...ignored, otherOwnerReactions: otherOwnerReactions as unknown as number } };
 }
 
 async function ensureCaptain(phone: string, created: string[]): Promise<{ id: string; status: string }> {
