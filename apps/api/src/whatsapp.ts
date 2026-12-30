@@ -328,7 +328,7 @@ async function recordMissedReply(replyMessageId: string): Promise<void> {
     console.warn(`Could not read liked reply ${replyMessageId} from the message store:`, error);
     return;
   }
-  if (!replyMessage || replyMessage.hasMention === true) return;
+  if (!replyMessage) return;
   const sourceMessageId = journalQuotedId(replyMessage);
   const replySenderId = stringValue(replyMessage.senderId) ?? "";
   const replySender = phoneFromChatId(replySenderId) ?? (replySenderId ? await resolveGroupSenderPhone(replySenderId) : null);
@@ -398,7 +398,6 @@ async function recoverJobsAndRepliesFromHistory(
       })
       : null;
     if (job) {
-      if (entry.hasMention === true) continue;
       // Replies from accounts that are not active are deleted live, and admins do not take orders.
       if (!captain || captain.status !== "ACTIVE" || isExcludedAdminPhone(senderPhone)) continue;
       const existing = await prisma.whatsAppReply.findUnique({ where: { messageId }, select: { id: true } });
@@ -684,15 +683,11 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   }
   const text = messageText(data);
   const sourceMessageId = quotedMessageId(data);
-  // A reply that mentions or tags someone is a conversation, not a captain taking the order: it is never recorded,
-  // charged or deleted.
-  if (sourceMessageId && data.hasMention === true) return;
-  // Any reply to an order counts, whatever it says; the owner's 👍 on it is what charges the commission.
+  // Any reply to a priced message counts, whatever it says (also with a mention); the owner's 👍 on it is what
+  // charges the commission.
   const isConfirmationReply = Boolean(sourceMessageId && text && isConfirmation(text));
   const quotedJob = sourceMessageId
-    ? isConfirmationReply
-      ? await findOrRecoverJob(groupId, sourceMessageId, objectValue(data.quotedMessage))
-      : await prisma.whatsAppJob.findUnique({ where: { groupId_sourceMessageId: { groupId, sourceMessageId } } })
+    ? await findOrRecoverJob(groupId, sourceMessageId, objectValue(data.quotedMessage))
     : null;
   const isCaptainConfirmation = Boolean(quotedJob);
   // Admin numbers are never deleted or balance-checked, but an admin who also has a captain account still posts
@@ -780,10 +775,6 @@ async function handleReaction(webhook: Webhook, data: Record<string, unknown>): 
       include: { job: { select: { id: true, sourceMessageId: true, sourceSenderPhone: true } } }
     }));
     if (!reply) {
-      if ((await fetchGroupMessage(targetMessageId))?.hasMention === true) {
-        console.info(`👍 reaction ${webhook.idMessage ?? "unknown"} ignored: it is on a message that mentions someone.`);
-        return;
-      }
       throw new Error(`Target reply ${targetMessageId} for 👍 reaction ${webhook.idMessage ?? "unknown"} is not available yet.`);
     }
     let sourceSenderPhone = reply.job.sourceSenderPhone;
