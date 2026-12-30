@@ -529,14 +529,14 @@ export async function chargeWeeklyFloor(): Promise<void> {
       select: { id: true, balanceFils: true }
     });
     for (const captain of captains) {
-      const floorChargeFils = Math.min(captain.balanceFils, settings.groupFloorFils);
-      if (floorChargeFils <= 0) continue;
-      const debit = await tx.captain.updateMany({
-        where: { id: captain.id, balanceFils: { gte: floorChargeFils } },
-        data: { balanceFils: { decrement: floorChargeFils } }
+      // Every active captain pays the full floor, even when it takes the balance below zero.
+      const floorChargeFils = settings.groupFloorFils;
+      const updated = await tx.captain.update({
+        where: { id: captain.id },
+        data: { balanceFils: { decrement: floorChargeFils } },
+        select: { balanceFils: true }
       });
-      if (debit.count !== 1) continue;
-      const balanceAfterFils = captain.balanceFils - floorChargeFils;
+      const balanceAfterFils = updated.balanceFils;
       await tx.ledgerEntry.create({
         data: {
           captainId: captain.id,

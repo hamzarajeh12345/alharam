@@ -208,11 +208,11 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
     prisma.captain.aggregate({ where: { balanceFils: { gt: 0 } }, _sum: { balanceFils: true }, _count: true }),
     prisma.captain.aggregate({ where: { balanceFils: { lt: 0 } }, _sum: { balanceFils: true }, _count: true })
   ]);
-  // The floor reserved for the next Thursday charge: what each active captain will pay (capped at their balance).
+  // The floor for the next Thursday charge: every active captain pays it in full, even below zero.
   const floorCaptains = settings.groupFloorFils > 0
-    ? await prisma.captain.findMany({ where: { status: "ACTIVE", balanceFils: { gt: 0 } }, select: { balanceFils: true } })
-    : [];
-  const reservedFloorFils = floorCaptains.reduce((sum, captain) => sum + Math.min(captain.balanceFils, settings.groupFloorFils), 0);
+    ? await prisma.captain.count({ where: { status: "ACTIVE" } })
+    : 0;
+  const reservedFloorFils = floorCaptains * settings.groupFloorFils;
   // The last weekly charge, so the admin sees what was actually deducted.
   const lastFloorCharge = await prisma.weeklyFloorCharge.findFirst({ orderBy: { completedAt: "desc" } });
   const lastFloorEntries = lastFloorCharge
@@ -228,7 +228,7 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
     toppedUpCaptainCount,
     floorReserve: {
       reservedJod: fromFils(reservedFloorFils),
-      captainCount: floorCaptains.length,
+      captainCount: floorCaptains,
       lastChargedJod: fromFils(Math.abs(lastFloorEntries?._sum.amountFils ?? 0)),
       lastChargedCaptainCount: lastFloorEntries?._count ?? 0,
       lastChargedAt: lastFloorCharge?.completedAt ?? null
