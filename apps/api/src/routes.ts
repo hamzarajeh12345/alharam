@@ -15,7 +15,7 @@ import { backfillReplyApprovalsFromHistory, getDeletionStatus, importGroupCaptai
 import { fetchGroupHistory } from "./message-store";
 import { getBotPermissions } from "./bot-permissions";
 import { addCaptainToGroup } from "./group-removal";
-import { getSocketState, logoutWhatsAppSocket, reactViaSocket, refreshLinkState, requestGroupHistorySince, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
+import { getSocketState, logoutWhatsAppSocket, reactViaSocket, getGroupMessageViaSocket, refreshLinkState, requestGroupHistorySince, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
 import QRCode from "qrcode";
 import { getBotPhone, getGroupMembers, getLastDeletionStatus } from "./whatsapp-client";
 import { config } from "./config";
@@ -498,16 +498,19 @@ router.post("/admin/whatsapp/mark-replies", requireAuth("admin"), async (req, re
   const replies = await prisma.whatsAppReply.findMany({ where: { id: { in: replyIds } }, select: { id: true, messageId: true } });
   const done: string[] = [];
   const failed: Array<{ id: string; error: string }> = [];
+  const details: Array<{ id: string; messageId: string; result: unknown }> = [];
+  const checkOnly = req.body?.checkOnly === true;
   for (const reply of replies) {
     try {
-      await reactViaSocket(reply.messageId, reaction);
+      const result = checkOnly ? await getGroupMessageViaSocket(reply.messageId) : await reactViaSocket(reply.messageId, reaction);
+      if (details.length < 5) details.push({ id: reply.id, messageId: reply.messageId, result });
       done.push(reply.id);
     } catch (error) {
       failed.push({ id: reply.id, error: error instanceof Error ? error.message : String(error) });
     }
     await new Promise((resolve) => setTimeout(resolve, 1200));
   }
-  res.json({ requested: replyIds.length, found: replies.length, done: done.length, failed });
+  res.json({ requested: replyIds.length, found: replies.length, done: done.length, failed, details });
 });
 
 router.post("/admin/whatsapp/recover-since", requireAuth("admin"), async (req, res) => {

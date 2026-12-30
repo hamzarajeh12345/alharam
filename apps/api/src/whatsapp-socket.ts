@@ -131,9 +131,15 @@ export async function rejectViaSocket(messageId: string): Promise<void> {
 }
 
 /** One-off admin action: puts a reaction on a group message. Nothing in the bot calls this on its own. */
-export async function reactViaSocket(messageId: string, reaction: string): Promise<void> {
+export async function reactViaSocket(messageId: string, reaction: string): Promise<unknown> {
   const groupId = connectedGroup();
-  await greenApi("sendReaction", { chatId: groupId, idMessage: messageId, reaction });
+  return greenApi("sendReaction", { chatId: groupId, idMessage: messageId, reaction });
+}
+
+/** Reads one group message from Green API (used to check the instance knows it before reacting). */
+export async function getGroupMessageViaSocket(messageId: string): Promise<unknown> {
+  const groupId = connectedGroup();
+  return greenApi("getMessage", { chatId: groupId, idMessage: messageId });
 }
 
 export type SocketGroupParticipant = { ids: string[]; isAdmin: boolean };
