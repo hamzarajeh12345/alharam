@@ -6,6 +6,7 @@ import { z } from "zod";
 import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth } from "./auth";
 import { chargeDroppedLikesSinceThursdayOnce, chargeTamWithOwnerLikeSinceThursday, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
+import { findMissedLikedReplies } from "./missed-audit";
 import { chargeApprovedUnchargedReplies } from "./accounting";
 import { commissionUnits } from "./pricing";
 import { buildStatement, readWeekOffset, statementPeriod, statementWeek, sumStatements, type StatementEntry } from "./statement";
@@ -514,6 +515,20 @@ router.post("/admin/whatsapp/mark-replies", requireAuth("admin"), async (req, re
     await new Promise((resolve) => setTimeout(resolve, checkOnly ? 150 : 1200));
   }
   res.json({ requested: replyIds.length, found: replies.length, done: done.length, failed, details });
+});
+
+/** Read-only: replies the owner liked since a time that are still not charged, with the reason. */
+router.get("/admin/whatsapp/missed", requireAuth("admin"), async (req, res) => {
+  const since = new Date(String(req.query.since ?? ""));
+  if (Number.isNaN(since.getTime())) {
+    res.status(400).json({ error: "حدد وقت البداية." });
+    return;
+  }
+  try {
+    res.json(await findMissedLikedReplies(since));
+  } catch (error) {
+    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  }
 });
 
 router.post("/admin/whatsapp/recover-since", requireAuth("admin"), async (req, res) => {
