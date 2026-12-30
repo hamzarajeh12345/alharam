@@ -1003,6 +1003,20 @@ export function jobItemsFromText(text: string): JobItem[] {
       items.push({ priceDinars: section.priceDinars, category: order ? JobCategory.ORDER : JobCategory.RIDER, line: section.index });
     }
   }
+  if (items.length === 0 && !isOrder(text) && mentionsRider(text)) {
+    // "<word> 20" with برايفت/راكب written under or above it: the number is a rider price. Car models (ايونك 5،
+    // ID6) and times (11:00، 7 الصبح) are not prices.
+    for (const [index, raw] of lines.entries()) {
+      const line = normalizeDigits(raw).replace(/[^\p{L}\p{N}\s:.]/gu, " ").trim();
+      const match = /(?:^|\s)(\p{L}{2,})\s+(\d{1,3})$/u.exec(line);
+      if (!match) continue;
+      if (/^(?:ايونك|ايونيك|ioniq|id|ايدي|اي|دي|الساعه|الساعة|ساعه|ساعة|س|كيا|رقم|بعد|قبل|عدد)$/iu.test(match[1]!)) continue;
+      const price = Number(match[2]);
+      if (price < 2 || price > 300) continue;
+      items.push({ priceDinars: price, category: JobCategory.RIDER, line: index });
+      break;
+    }
+  }
   if (items.length === 0 && isOrder(text)) {
     items.push({ priceDinars: 1, category: JobCategory.ORDER, line: -1 });
     if (mentionsRider(text)) items.push({ priceDinars: 1, category: JobCategory.RIDER, line: -1 });
