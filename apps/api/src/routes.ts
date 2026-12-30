@@ -503,12 +503,15 @@ router.post("/admin/whatsapp/mark-replies", requireAuth("admin"), async (req, re
   for (const reply of replies) {
     try {
       const result = checkOnly ? await getGroupMessageViaSocket(reply.messageId) : await reactViaSocket(reply.messageId, reaction);
-      if (details.length < 5) details.push({ id: reply.id, messageId: reply.messageId, result });
+      if (checkOnly) {
+        const message = result as { timestamp?: number; senderId?: string };
+        details.push({ id: reply.id, messageId: reply.messageId, result: { timestamp: message.timestamp, senderId: message.senderId } });
+      } else if (details.length < 5) details.push({ id: reply.id, messageId: reply.messageId, result });
       done.push(reply.id);
     } catch (error) {
       failed.push({ id: reply.id, error: error instanceof Error ? error.message : String(error) });
     }
-    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await new Promise((resolve) => setTimeout(resolve, checkOnly ? 150 : 1200));
   }
   res.json({ requested: replyIds.length, found: replies.length, done: done.length, failed, details });
 });
