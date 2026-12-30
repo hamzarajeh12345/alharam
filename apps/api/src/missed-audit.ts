@@ -36,7 +36,7 @@ export type MissedReply = {
 };
 
 /** Lists replies after `since` that the post's owner liked (👍) but that are not charged, with why. Read-only. */
-export async function findMissedLikedReplies(since: Date): Promise<{ liked: number; charged: number; missed: MissedReply[] }> {
+export async function findMissedLikedReplies(since: Date): Promise<{ liked: number; charged: number; missed: MissedReply[]; chargedIds: string[] }> {
   const fromTs = Math.floor(since.getTime() / 1000);
   const history = (await fetchGroupHistory(50000)).filter((entry) => Number(entry.timestamp ?? 0) >= fromTs - 3 * 86400);
   const byId = new Map<string, Rec>();
@@ -68,6 +68,7 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
   let liked = 0;
   let charged = 0;
   const missed: MissedReply[] = [];
+  const chargedIds: string[] = [];
   const seen = new Set<string>();
   for (const { actor, target, reaction, ts } of latest.values()) {
     if (!isLikeReaction(reaction) || ts < fromTs || seen.has(target)) continue;
@@ -82,6 +83,7 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
     const stored = await prisma.whatsAppReply.findUnique({ where: { messageId: target }, select: { status: true } });
     if (stored?.status === "CHARGED") {
       charged += 1;
+      chargedIds.push(target);
       continue;
     }
     const captainPhone = await phoneOf(str(reply.senderId));
@@ -114,7 +116,7 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
       fullPostText: postText
     });
   }
-  return { liked, charged, missed };
+  return { liked, charged, missed, chargedIds };
 }
 
 async function ensureCaptain(phone: string, created: string[]): Promise<{ id: string; status: string }> {
