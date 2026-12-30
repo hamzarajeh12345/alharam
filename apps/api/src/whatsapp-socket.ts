@@ -138,10 +138,22 @@ let participantsCache: { at: number; participants: SocketGroupParticipant[] } | 
 export async function getGroupParticipantsViaSocket(fresh = false): Promise<SocketGroupParticipant[]> {
   if (!fresh && participantsCache && Date.now() - participantsCache.at < PARTICIPANTS_CACHE_MS) return participantsCache.participants;
   const groupId = connectedGroup();
-  const data = await greenApi<{
+  let data: {
     owner?: string;
     participants?: Array<{ id?: string; lid?: string; participantId?: string; phoneNumber?: string; isAdmin?: boolean; isSuperAdmin?: boolean }>;
-  }>("getGroupData", { groupId });
+  };
+  try {
+    data = await greenApi<typeof data>("getGroupData", { groupId });
+  } catch (error) {
+    // A quota or network failure must not stop message handling: fall back to the last known list.
+    console.warn("getGroupData failed; using cached participants", error instanceof Error ? error.message : error);
+    if (participantsCache) {
+      participantsCache = { at: Date.now(), participants: participantsCache.participants };
+      return participantsCache.participants;
+    }
+    participantsCache = { at: Date.now(), participants: [] };
+    return [];
+  }
   const participants = (data.participants ?? []).map((participant) => {
     const ids = [participant.phoneNumber, participant.id, participant.participantId, participant.lid]
       .filter((id): id is string => Boolean(id))
