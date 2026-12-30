@@ -6,10 +6,11 @@ export function extractPriceAfterLabel(line: string): number | null {
   // and "ب"/"بـ" or = before the number (توصيل بـ5، سعر=5).
   const labeledPrice = /(?:^|[\s:：،,])(?:[وبف])?(?:ال|بال|لل)?(?:(?:سعر|ساعر|صعر|سعير|توصيل|أجر|اجر|اجار)[هة]?|حسابه)\s*(?:[:：=-]\s*)?(?:بـ?\s*)?(?:د(?:\.?\s*أ)?\s*)?(\d+)/u.exec(normalized);
   const ridePrice = /(?:^|[^\p{L}])(?:[وبف])?(?:ال)?(?:راكب(?:ين)?|ركاب|[اأإآ]وردر(?:ين|ات)?)\s*(?:[:：=-]\s*)?(?:بـ?\s*)?(\d{1,3})(?!\d)/u.exec(normalized);
-  const trailingCurrencyPrice = /(?:^|[^\d])(\d{1,3})\s*(?:ليرة|ليرات|دينار|دنانير|ورقة|ورقات)\s*$/u.exec(normalized);
+  const currencyLine = normalized.replace(/[*_~✅💰💵]/gu, " ").trim();
+  const trailingCurrencyPrice = /(?:^|[^\d])(\d{1,3})\s*(?:ليرة|ليرات|دينار|دنانير|ورقة|ورقات|jd|jod|د\.?\s*[اأ])\s*$/iu.exec(currencyLine);
   const hasRoute = /(?:^|\s)من\s+\S.*\s+(?:(?:لل|ل)\S+|(?:الى|إلى)\s+\S+)/u.test(normalized);
   // A line that is only an amount and a currency ("5 دنانير", "٥ ليرات") is a price on its own.
-  const bareCurrencyLine = /^\s*[+]?\s*\d{1,3}\s*(?:ليرة|ليرات|دينار|دنانير|ورقة|ورقات)\s*$/u.test(normalized);
+  const bareCurrencyLine = /^\s*[+]?\s*\d{1,3}\s*(?:ليرة|ليرات|دينار|دنانير|ورقة|ورقات|jd|jod|د\.?\s*[اأ])\s*$/iu.test(currencyLine);
   const match = labeledPrice ?? ridePrice ?? (hasRoute || bareCurrencyLine ? trailingCurrencyPrice : null);
   if (!match) return null;
   const amount = Number(match[1]);
