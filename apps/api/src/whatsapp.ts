@@ -401,7 +401,6 @@ async function recoverJobsAndRepliesFromHistory(
       if (entry.hasMention === true) continue;
       // Replies from accounts that are not active are deleted live, and admins do not take orders.
       if (!captain || captain.status !== "ACTIVE" || isExcludedAdminPhone(senderPhone)) continue;
-      if (await wasBelowMinimumBalance(captain, createdAt)) continue;
       const existing = await prisma.whatsAppReply.findUnique({ where: { messageId }, select: { id: true } });
       if (existing) continue;
       await prisma.whatsAppReply.create({
@@ -719,11 +718,8 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
   if (isConfirmationReply && !quotedJob) {
     // The order's commission is unknown, so only the reserve can be checked; it must not wait for the order.
     const captain = await prisma.captain.findUnique({ where: { phone: senderPhone } });
-    if (!excludedAdmin && (!captain || captain.status !== "ACTIVE" || !hasSufficientCaptainReplyBalance(captain.balanceFils, 0))) {
-      console.warn(`Deleting confirmation ${messageId}: sender cannot take orders, balance=${captain?.balanceFils ?? "unknown"} fils.`);
-      await deleteRejectedReplyMessage(messageId);
-      return;
-    }
+    // Balance no longer matters (commissions may go below zero); only a number without an active account is left out.
+    if (!excludedAdmin && (!captain || captain.status !== "ACTIVE")) return;
     throw new Error(`Source job ${sourceMessageId} for confirmation ${messageId} is not available yet.`);
   }
 
@@ -742,18 +738,7 @@ async function processIncomingWebhook(webhook: Webhook): Promise<void> {
         body: text ?? `[${stringValue(data.typeMessage) ?? "message"}]`
       }
     });
-    const rejection = !captain || captain.status !== "ACTIVE"
-      ? "unregistered"
-      : !hasSufficientCaptainReplyBalance(captain.balanceFils, job.commissionFils) ? "insufficient" : null;
-    // Only a "تم" reply is deleted for balance; any other reply stays (its like still cannot be charged).
-    if (rejection && isConfirmationReply) {
-      await prisma.whatsAppReply.updateMany({
-        where: { messageId, status: "PENDING" },
-        data: { status: "REJECTED" }
-      });
-      console.warn(`Deleting reply ${messageId}: sender is ${rejection}, balance=${captain?.balanceFils ?? "unknown"} fils.`);
-      await deleteRejectedReplyMessage(messageId);
-    }
+    // A captain without balance still takes the order: the commission is charged even below zero. Nothing is marked.
     return;
   }
 
@@ -840,9 +825,6 @@ async function handleReaction(webhook: Webhook, data: Record<string, unknown>): 
       return;
     }
 
-    if (result.result === "insufficient" || result.result === "unregistered") {
-      await deleteRejectedReplyMessage(targetMessageId);
-    }
     return;
   }
 

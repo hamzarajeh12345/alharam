@@ -20,9 +20,9 @@ const chargedEntries = [
   { reference: job.id, captainId: owner.id, type: "ORDER_COMMISSION", amountFils: 1000 }
 ];
 
-test("admin repairs can debit below zero while normal charging keeps the reserved balance", () => {
+test("commissions are always charged, even below zero", () => {
   assert.deepEqual(commissionDebitBalanceFilter(750, true), {});
-  assert.deepEqual(commissionDebitBalanceFilter(750, false), { balanceFils: { gte: 1750 } });
+  assert.deepEqual(commissionDebitBalanceFilter(750, false), {});
 });
 
 test("accepts matching debit and credit entries for a charged job", () => {

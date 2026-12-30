@@ -125,11 +125,9 @@ export async function deleteViaSocket(messageId: string): Promise<void> {
 }
 
 /** Marks a rejected group message with a green ❎ reaction from the bot instead of deleting it. */
+/** The bot never marks or deletes messages any more (no ❎): commissions are charged even below zero. */
 export async function rejectViaSocket(messageId: string): Promise<void> {
-  const groupId = connectedGroup();
-  await greenApi("sendReaction", { chatId: groupId, idMessage: messageId, reaction: "❎" });
-  // Stored as rejected so the history recovery ignores it like a deleted message.
-  await markGroupMessageDeleted(messageId);
+  console.info(`Not marking message ${messageId}: the bot never reacts to messages.`);
 }
 
 export type SocketGroupParticipant = { ids: string[]; isAdmin: boolean };
@@ -244,6 +242,8 @@ async function storeRecord(id: string, senderId: string, timestamp: number, data
   await saveGroupMessage(id, senderId, timestamp, {
     type: "incoming",
     idMessage: id,
+    // The group it came from, so a change of group never mixes the old group's messages into recovery.
+    chatId: config.whatsappGroupId,
     timestamp,
     senderId,
     typeMessage: data.typeMessage,
@@ -325,6 +325,47 @@ export async function requestRecentGroupHistory(hours: number): Promise<{ batche
   }
   if (messages) historyHandler?.(messages);
   return { batches: 1, messages, reachedBack: oldest ? new Date(oldest * 1000).toISOString() : null, complete: true };
+}
+
+/**
+ * Stores every group message WhatsApp still has from `since` (unix seconds) on, asking Green API for as much history
+ * as it gives and retrying when it asks to slow down. Returns how far back it reached.
+ */
+export async function requestGroupHistorySince(since: number): Promise<{ messages: number; fetched: number; reachedBack: string | null }> {
+  const groupId = connectedGroup();
+  let history: Json[] = [];
+  for (const count of [5000, 3000, 1000, 500]) {
+    let done = false;
+    for (let attempt = 0; attempt < 4 && !done; attempt += 1) {
+      try {
+        const result = await greenApi<Json[]>("getChatHistory", { chatId: groupId, count });
+        history = Array.isArray(result) ? result : [];
+        done = true;
+      } catch (error) {
+        console.warn(`getChatHistory count=${count} attempt ${attempt + 1} failed:`, error);
+        await new Promise((resolve) => setTimeout(resolve, 5_000 * (attempt + 1)));
+      }
+    }
+    if (done) break;
+  }
+  let messages = 0;
+  let oldest: number | null = null;
+  for (const entry of history) {
+    const id = str(entry.idMessage);
+    const timestamp = Number(entry.timestamp ?? 0);
+    if (!id || !timestamp) continue;
+    oldest = oldest === null ? timestamp : Math.min(oldest, timestamp);
+    if (timestamp < since) continue;
+    const data = toPipelineData(entry);
+    if (!data) continue;
+    const outgoing = entry.type === "outgoing";
+    if (outgoing && entry.sendByApi === true) continue;
+    const sender = outgoing ? botWid ?? str(entry.senderId) ?? "" : str(entry.senderId) ?? "";
+    if (!sender) continue;
+    await storeRecord(id, sender, timestamp, data, outgoing && data.typeMessage === "reactionMessage");
+    messages += 1;
+  }
+  return { messages, fetched: history.length, reachedBack: oldest ? new Date(oldest * 1000).toISOString() : null };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

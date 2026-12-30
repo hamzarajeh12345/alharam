@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { config } from "./config";
 import { prisma } from "./db";
 
 // Baileys only delivers messages as they arrive and keeps no history, so every group message the link sees is kept
@@ -7,7 +8,7 @@ import { prisma } from "./db";
 
 export type JournalRecord = Record<string, unknown>;
 
-const KEEP_MS = 7 * 24 * 60 * 60_000;
+const KEEP_MS = 14 * 24 * 60 * 60_000;
 
 export async function saveGroupMessage(id: string, participant: string, timestamp: number, record: JournalRecord): Promise<void> {
   await prisma.whatsAppMessage.upsert({
@@ -22,9 +23,13 @@ export async function markGroupMessageDeleted(id: string): Promise<void> {
   await prisma.whatsAppMessage.updateMany({ where: { id }, data: { isDeleted: true } });
 }
 
-/** The newest `count` stored group messages, newest first. */
+/** The newest `count` stored messages of the current group, newest first. */
 export async function fetchGroupHistory(count: number): Promise<JournalRecord[]> {
-  const rows = await prisma.whatsAppMessage.findMany({ orderBy: { timestamp: "desc" }, take: count });
+  const rows = await prisma.whatsAppMessage.findMany({
+    where: { record: { path: ["chatId"], equals: config.whatsappGroupId ?? "" } },
+    orderBy: { timestamp: "desc" },
+    take: count
+  });
   return rows.map(toJournal);
 }
 

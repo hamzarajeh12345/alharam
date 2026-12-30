@@ -17,7 +17,7 @@ import { repairCommissions } from "./commission-repair";
 import { ensureWhatsAppSocket, handleGreenApiWebhook, onSocketGroupMessage, onSocketHistorySynced, stopWhatsAppSocket } from "./whatsapp-socket";
 import { router } from "./routes";
 import { pruneGroupMessages } from "./message-store";
-import { enqueueIncomingWebhook, replayRecentMessages, retryPendingWhatsAppEvents, sweepUnauthorizedMessages } from "./whatsapp";
+import { enqueueIncomingWebhook, replayRecentMessages, retryPendingWhatsAppEvents } from "./whatsapp";
 
 const app = express();
 // Each *_APP_URL may list several origins separated by commas (e.g. a Railway domain plus a custom domain).
@@ -94,21 +94,7 @@ cron.schedule("*/5 * * * *", () => {
 });
 
 // Deletes messages from inactive or low-balance accounts that slipped past live processing.
-let sweepRunning = false;
-cron.schedule("* * * * *", () => {
-  if (sweepRunning) return;
-  sweepRunning = true;
-  void sweepUnauthorizedMessages()
-    .then(({ deleted }) => {
-      if (deleted) console.info(`Unauthorized message sweep deleted ${deleted} messages.`);
-    })
-    .catch((error: unknown) => {
-      console.error("Unauthorized message sweep failed:", error);
-    })
-    .finally(() => {
-      sweepRunning = false;
-    });
-});
+// No unauthorized-message sweep: the bot never marks messages and commissions may go below zero.
 
 cron.schedule("* * * * *", () => {
   void retryPendingWhatsAppEvents().catch((error: unknown) => {

@@ -6,14 +6,16 @@ import { z } from "zod";
 import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth } from "./auth";
 import { chargeDroppedLikesSinceThursdayOnce, chargeTamWithOwnerLikeSinceThursday, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
+import { chargeApprovedUnchargedReplies } from "./accounting";
 import { commissionUnits } from "./pricing";
 import { buildStatement, readWeekOffset, statementPeriod, statementWeek, sumStatements, type StatementEntry } from "./statement";
 import { loadStatementJobs } from "./statement-jobs";
 import { CAPTAIN_RESERVED_BALANCE_FILS, fromFils, hasSufficientCaptainReplyBalance, normalizePhone, phoneFromChatId, toFils } from "./money";
-import { getDeletionStatus, importGroupCaptains, isExcludedPhone } from "./whatsapp";
+import { backfillReplyApprovalsFromHistory, getDeletionStatus, importGroupCaptains, isExcludedPhone } from "./whatsapp";
+import { fetchGroupHistory } from "./message-store";
 import { getBotPermissions } from "./bot-permissions";
 import { addCaptainToGroup } from "./group-removal";
-import { getSocketState, logoutWhatsAppSocket, refreshLinkState, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
+import { getSocketState, logoutWhatsAppSocket, refreshLinkState, requestGroupHistorySince, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
 import QRCode from "qrcode";
 import { getBotPhone, getGroupMembers, getLastDeletionStatus } from "./whatsapp-client";
 import { config } from "./config";
@@ -477,6 +479,57 @@ router.post("/admin/whatsapp/recover-24h", requireAuth("admin"), async (_req, re
   } catch (error) {
     console.error("24-hour WhatsApp recovery failed:", error);
     res.status(502).json({ error: error instanceof Error ? error.message : "تعذر استرجاع الرسائل من واتساب." });
+  }
+});
+
+/**
+ * Re-reads the group from a start time and charges every liked "تم" since then, even below zero. The start can be
+ * pinned to a captain's first reply on one owner's order (anchorPhone + ownerPhone) on or after `since`.
+ * Without apply=1 it only reports what it found.
+ */
+router.post("/admin/whatsapp/recover-since", requireAuth("admin"), async (req, res) => {
+  const sinceDate = new Date(String(req.query.since ?? ""));
+  if (Number.isNaN(sinceDate.getTime())) {
+    res.status(400).json({ error: "حدد وقت البداية." });
+    return;
+  }
+  try {
+    const history = await requestGroupHistorySince(Math.floor(sinceDate.getTime() / 1000));
+    const stored = await fetchGroupHistory(50_000);
+    let start = sinceDate;
+    let anchor: Record<string, unknown> | null = null;
+    const anchorPhone = typeof req.query.anchorPhone === "string" ? normalizePhone(req.query.anchorPhone) : null;
+    const ownerPhone = typeof req.query.ownerPhone === "string" ? normalizePhone(req.query.ownerPhone) : null;
+    if (anchorPhone && ownerPhone) {
+      const byId = new Map(stored.map((entry) => [String(entry.idMessage), entry]));
+      const candidates = stored
+        .filter((entry) => Number(entry.timestamp ?? 0) >= sinceDate.getTime() / 1000)
+        .filter((entry) => phoneFromChatId(String(entry.senderId ?? "")) === anchorPhone)
+        .filter((entry) => {
+          const quoted = (entry.quotedMessage ?? {}) as Record<string, unknown>;
+          const target = byId.get(String(quoted.stanzaId ?? ""));
+          const quotedSender = phoneFromChatId(String(target?.senderId ?? quoted.participant ?? ""));
+          return quotedSender === ownerPhone;
+        })
+        .sort((left, right) => Number(left.timestamp) - Number(right.timestamp));
+      if (candidates[0]) {
+        anchor = { idMessage: candidates[0].idMessage, text: candidates[0].textMessage, at: new Date(Number(candidates[0].timestamp) * 1000).toISOString() };
+        start = new Date(Number(candidates[0].timestamp) * 1000);
+      }
+    }
+    if (req.query.apply !== "1") {
+      res.json({ applied: false, history, storedMessages: stored.length, anchor, start: start.toISOString() });
+      return;
+    }
+    const backfill = await backfillReplyApprovalsFromHistory(50_000, start);
+    const result = await prisma.$transaction(
+      (tx) => chargeApprovedUnchargedReplies(tx, true, start),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 300_000, maxWait: 10_000 }
+    );
+    res.json({ applied: true, history, anchor, start: start.toISOString(), backfill, charged: result.charged.length, skipped: result.skipped.length, chargedList: result.charged });
+  } catch (error) {
+    console.error("Recovery since a date failed:", error);
+    res.status(502).json({ error: error instanceof Error ? error.message : "تعذر الجرد." });
   }
 });
 

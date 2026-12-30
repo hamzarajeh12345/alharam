@@ -286,8 +286,9 @@ async function chargeNextApprovedReply(
 }
 
 /** Charges, for every pending job, the reply the owner approved with 👍 whose commission was never taken. */
-export function commissionDebitBalanceFilter(amountFils: number, allowNegativeBalance: boolean): Prisma.CaptainWhereInput {
-  return allowNegativeBalance ? {} : { balanceFils: { gte: requiredCaptainReplyBalanceFils(amountFils) } };
+export function commissionDebitBalanceFilter(_amountFils: number, _allowNegativeBalance: boolean): Prisma.CaptainWhereInput {
+  // Commissions are always charged, even below zero: a captain's balance may go negative.
+  return {};
 }
 
 export async function chargeApprovedUnchargedReplies(
