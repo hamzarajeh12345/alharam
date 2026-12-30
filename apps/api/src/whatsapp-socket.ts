@@ -130,6 +130,12 @@ export async function rejectViaSocket(messageId: string): Promise<void> {
   console.info(`Not marking message ${messageId}: the bot never reacts to messages.`);
 }
 
+/** One-off admin action: puts a reaction on a group message. Nothing in the bot calls this on its own. */
+export async function reactViaSocket(messageId: string, reaction: string): Promise<void> {
+  const groupId = connectedGroup();
+  await greenApi("sendReaction", { chatId: groupId, idMessage: messageId, reaction });
+}
+
 export type SocketGroupParticipant = { ids: string[]; isAdmin: boolean };
 const PARTICIPANTS_CACHE_MS = 60_000;
 let participantsCache: { at: number; participants: SocketGroupParticipant[] } | null = null;

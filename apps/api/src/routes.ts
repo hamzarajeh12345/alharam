@@ -15,7 +15,7 @@ import { backfillReplyApprovalsFromHistory, getDeletionStatus, importGroupCaptai
 import { fetchGroupHistory } from "./message-store";
 import { getBotPermissions } from "./bot-permissions";
 import { addCaptainToGroup } from "./group-removal";
-import { getSocketState, logoutWhatsAppSocket, refreshLinkState, requestGroupHistorySince, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
+import { getSocketState, logoutWhatsAppSocket, reactViaSocket, refreshLinkState, requestGroupHistorySince, requestRecentGroupHistory, startWhatsAppSocket } from "./whatsapp-socket";
 import QRCode from "qrcode";
 import { getBotPhone, getGroupMembers, getLastDeletionStatus } from "./whatsapp-client";
 import { config } from "./config";
@@ -487,6 +487,29 @@ router.post("/admin/whatsapp/recover-24h", requireAuth("admin"), async (_req, re
  * pinned to a captain's first reply on one owner's order (anchorPhone + ownerPhone) on or after `since`.
  * Without apply=1 it only reports what it found.
  */
+/** One-off: marks the given replies (by reply id) with a reaction, e.g. 💯 on replies already charged. */
+router.post("/admin/whatsapp/mark-replies", requireAuth("admin"), async (req, res) => {
+  const replyIds = Array.isArray(req.body?.replyIds) ? (req.body.replyIds as unknown[]).map(String) : [];
+  const reaction = typeof req.body?.reaction === "string" && req.body.reaction ? String(req.body.reaction) : "💯";
+  if (!replyIds.length || replyIds.length > 500) {
+    res.status(400).json({ error: "replyIds required (max 500)." });
+    return;
+  }
+  const replies = await prisma.whatsAppReply.findMany({ where: { id: { in: replyIds } }, select: { id: true, messageId: true } });
+  const done: string[] = [];
+  const failed: Array<{ id: string; error: string }> = [];
+  for (const reply of replies) {
+    try {
+      await reactViaSocket(reply.messageId, reaction);
+      done.push(reply.id);
+    } catch (error) {
+      failed.push({ id: reply.id, error: error instanceof Error ? error.message : String(error) });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+  }
+  res.json({ requested: replyIds.length, found: replies.length, done: done.length, failed });
+});
+
 router.post("/admin/whatsapp/recover-since", requireAuth("admin"), async (req, res) => {
   const sinceDate = new Date(String(req.query.since ?? ""));
   if (Number.isNaN(sinceDate.getTime())) {
