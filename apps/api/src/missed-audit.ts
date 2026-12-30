@@ -4,6 +4,10 @@ import { fetchGroupHistory, resolveGroupSenderPhone } from "./whatsapp-client";
 import { phoneFromChatId } from "./money";
 import { extractPriceAfterLabel } from "./pricing";
 import { isLikeReaction } from "./reactions";
+import bcrypt from "bcryptjs";
+import { JobCategory, Prisma } from "@prisma/client";
+import { recordJobFromMessage } from "./whatsapp";
+import { chargeReplyDirect } from "./accounting";
 
 type Rec = Record<string, unknown>;
 const str = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
@@ -27,6 +31,8 @@ export type MissedReply = {
   postText: string;
   replyText: string;
   reason: string;
+  postMessageId: string | null;
+  fullPostText: string;
 };
 
 /** Lists replies after `since` that the post's owner liked (👍) but that are not charged, with why. Read-only. */
@@ -103,8 +109,123 @@ export async function findMissedLikedReplies(since: Date): Promise<{ liked: numb
       ownerPhone,
       postText: postText.slice(0, 160),
       replyText: textOf(reply).slice(0, 60),
-      reason
+      reason,
+      postMessageId: postId ?? null,
+      fullPostText: postText
     });
   }
   return { liked, charged, missed };
+}
+
+async function ensureCaptain(phone: string, created: string[]): Promise<{ id: string; status: string }> {
+  const existing = await prisma.captain.findUnique({ where: { phone }, select: { id: true, status: true } });
+  if (existing) return existing;
+  const passwordHash = await bcrypt.hash("123456", 12);
+  const captain = await prisma.captain.create({
+    data: { phone, fullName: phone, passwordHash, status: "ACTIVE" },
+    select: { id: true, status: true }
+  });
+  created.push(phone);
+  return captain;
+}
+
+/**
+ * One-off: charges every reply the owner liked since `since` that is still not charged. Opens accounts for numbers
+ * without one (password 123456), and a post with no price is charged like one rider (the minimum).
+ */
+export async function chargeMissedLikedReplies(since: Date, apply: boolean): Promise<{
+  missed: number;
+  charged: Array<{ captainPhone: string; ownerPhone: string; amountFils: number; replyMessageId: string; post: string }>;
+  skipped: Array<{ replyMessageId: string; reason: string }>;
+  accountsCreated: string[];
+}> {
+  const { missed } = await findMissedLikedReplies(since);
+  const groupId = config.whatsappGroupId!;
+  const charged: Array<{ captainPhone: string; ownerPhone: string; amountFils: number; replyMessageId: string; post: string }> = [];
+  const skipped: Array<{ replyMessageId: string; reason: string }> = [];
+  const accountsCreated: string[] = [];
+  if (!apply) return { missed: missed.length, charged, skipped: missed.map((m) => ({ replyMessageId: m.replyMessageId, reason: m.reason })), accountsCreated };
+  const settings = await prisma.appSettings.findUniqueOrThrow({ where: { id: "default" } });
+  for (const item of missed) {
+    try {
+      if (!item.captainPhone || !item.ownerPhone || !item.postMessageId) {
+        skipped.push({ replyMessageId: item.replyMessageId, reason: item.reason });
+        continue;
+      }
+      if (item.captainPhone === item.ownerPhone) {
+        skipped.push({ replyMessageId: item.replyMessageId, reason: "صاحب الطلب رد على طلبه" });
+        continue;
+      }
+      const captain = await ensureCaptain(item.captainPhone, accountsCreated);
+      const owner = await ensureCaptain(item.ownerPhone, accountsCreated);
+      if (captain.status !== "ACTIVE") await prisma.captain.update({ where: { id: captain.id }, data: { status: "ACTIVE" } });
+      const at = new Date(item.at);
+      let job = await prisma.whatsAppJob.findUnique({
+        where: { groupId_sourceMessageId: { groupId, sourceMessageId: item.postMessageId } },
+        select: { id: true }
+      });
+      if (!job && item.fullPostText) {
+        await recordJobFromMessage(groupId, item.postMessageId, item.ownerPhone, item.fullPostText, at).catch(() => false);
+        job = await prisma.whatsAppJob.findUnique({
+          where: { groupId_sourceMessageId: { groupId, sourceMessageId: item.postMessageId } },
+          select: { id: true }
+        });
+      }
+      if (!job) {
+        // No price written: charged like one rider.
+        job = await prisma.whatsAppJob.create({
+          data: {
+            groupId,
+            sourceMessageId: item.postMessageId,
+            sourceSenderPhone: item.ownerPhone,
+            sourceText: item.fullPostText || "[بدون سعر]",
+            priceDinars: 1,
+            riderPriceDinars: 1,
+            category: JobCategory.RIDER,
+            commissionFils: settings.riderCommissionPerFiveFils,
+            riderCommissionFils: settings.riderCommissionPerFiveFils,
+            createdAt: at
+          },
+          select: { id: true }
+        });
+      }
+      const jobId = job.id;
+      const result = await prisma.$transaction(async (tx) => {
+        let reply = await tx.whatsAppReply.findUnique({ where: { messageId: item.replyMessageId } });
+        if (reply?.status === "CHARGED") return null;
+        if (reply) {
+          reply = await tx.whatsAppReply.update({
+            where: { id: reply.id },
+            data: { jobId, captainId: captain.id, approvedAt: reply.approvedAt ?? at, approvedByPhone: item.ownerPhone }
+          });
+        } else {
+          reply = await tx.whatsAppReply.create({
+            data: {
+              messageId: item.replyMessageId,
+              senderPhone: item.captainPhone!,
+              jobId,
+              captainId: captain.id,
+              body: item.replyText || "[رد]",
+              approvedAt: at,
+              approvedByPhone: item.ownerPhone,
+              createdAt: at
+            }
+          });
+        }
+        return chargeReplyDirect(tx, jobId, reply.id, captain.id, owner.id);
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      if (result) {
+        charged.push({
+          captainPhone: item.captainPhone,
+          ownerPhone: item.ownerPhone,
+          amountFils: result.amountFils,
+          replyMessageId: item.replyMessageId,
+          post: item.postText.slice(0, 60)
+        });
+      }
+    } catch (error) {
+      skipped.push({ replyMessageId: item.replyMessageId, reason: error instanceof Error ? error.message.slice(0, 200) : String(error) });
+    }
+  }
+  return { missed: missed.length, charged, skipped, accountsCreated };
 }

@@ -210,7 +210,7 @@ export async function replayRecentMessages(minutes = 15): Promise<{ replayed: nu
 }
 
 /** Stores a group message with prices as a job. Returns false when it has no price or is already stored. */
-async function recordJobFromMessage(
+export async function recordJobFromMessage(
   groupId: string,
   messageId: string,
   senderPhone: string,

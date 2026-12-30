@@ -285,6 +285,23 @@ async function chargeNextApprovedReply(
   return null;
 }
 
+/** Charges one liked reply directly, also when the job was already charged to another captain (one-off audit). */
+export async function chargeReplyDirect(
+  tx: Prisma.TransactionClient,
+  jobId: string,
+  replyId: string,
+  captainId: string,
+  ownerId: string
+): Promise<ApprovedReplyCharge> {
+  const job = await tx.whatsAppJob.findUniqueOrThrow({ where: { id: jobId } });
+  const captain = await tx.captain.update({
+    where: { id: captainId },
+    data: { balanceFils: { decrement: job.commissionFils } }
+  });
+  await recordJobCharge(tx, job, captain, ownerId, replyId);
+  return { jobId, replyId, captainId, amountFils: job.commissionFils };
+}
+
 /** Charges, for every pending job, the reply the owner approved with 👍 whose commission was never taken. */
 export function commissionDebitBalanceFilter(_amountFils: number, _allowNegativeBalance: boolean): Prisma.CaptainWhereInput {
   // Commissions are always charged, even below zero: a captain's balance may go negative.

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { adminLogin, captainLogin, customerLogin, customerRegister, requireAuth } from "./auth";
 import { chargeDroppedLikesSinceThursdayOnce, chargeTamWithOwnerLikeSinceThursday, chargeLikedSinceThursdayOnce, repairCommissions, runCommissionAudit } from "./commission-repair";
 import { prisma } from "./db";
-import { findMissedLikedReplies } from "./missed-audit";
+import { chargeMissedLikedReplies, findMissedLikedReplies } from "./missed-audit";
 import { chargeApprovedUnchargedReplies } from "./accounting";
 import { commissionUnits } from "./pricing";
 import { buildStatement, readWeekOffset, statementPeriod, statementWeek, sumStatements, type StatementEntry } from "./statement";
@@ -526,6 +526,20 @@ router.get("/admin/whatsapp/missed", requireAuth("admin"), async (req, res) => {
   }
   try {
     res.json(await findMissedLikedReplies(since));
+  } catch (error) {
+    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+/** One-off: charges every liked, uncharged reply since a time (opens missing accounts). */
+router.post("/admin/whatsapp/charge-missed", requireAuth("admin"), async (req, res) => {
+  const since = new Date(String(req.query.since ?? ""));
+  if (Number.isNaN(since.getTime())) {
+    res.status(400).json({ error: "حدد وقت البداية." });
+    return;
+  }
+  try {
+    res.json(await chargeMissedLikedReplies(since, req.query.apply === "1"));
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
   }
