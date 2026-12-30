@@ -27,12 +27,14 @@ type Fix = {
  * already charged once, the captain pays the difference (even below zero) and the order owner receives it.
  * Orders that were charged, refunded and charged again are only reported. Runs once; ?apply=1 writes.
  */
-export async function repairOrderCommissions(apply: boolean, allJobs = false) {
-  const runId = allJobs ? ALL_JOBS_RUN_ID : RUN_ID;
+export async function repairOrderCommissions(apply: boolean, allJobs = false, since?: Date) {
+  // A run limited to a start date can be repeated: an order already at the right commission is left alone.
+  const runId = since ? `reprice-since-${since.toISOString()}-${Date.now()}` : allJobs ? ALL_JOBS_RUN_ID : RUN_ID;
+  if (since) allJobs = true;
   if (apply && await prisma.maintenanceRun.findUnique({ where: { id: runId } })) return { alreadyDone: true as const };
   const settings = await prisma.appSettings.findUniqueOrThrow({ where: { id: "default" } });
   const jobs = await prisma.whatsAppJob.findMany({
-    where: { sourceText: { not: null } },
+    where: { sourceText: { not: null }, ...(since ? { createdAt: { gte: since } } : {}) },
     select: {
       id: true, status: true, sourceText: true, sourceSenderPhone: true, commissionFils: true,
       riderCommissionFils: true, orderCommissionFils: true,
