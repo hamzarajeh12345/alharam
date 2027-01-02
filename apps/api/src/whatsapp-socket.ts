@@ -157,6 +157,8 @@ export async function getGroupParticipantsViaSocket(fresh = false): Promise<Sock
   try {
     data = await greenApi<typeof data>("getGroupData", { groupId });
   } catch (error) {
+    // A fresh read is for decisions about membership (the weekly floor, the captains list): it must fail loudly.
+    if (fresh) throw error;
     // A quota or network failure must not stop message handling: fall back to the last known list.
     console.warn("getGroupData failed; using cached participants", error instanceof Error ? error.message : error);
     if (participantsCache) {

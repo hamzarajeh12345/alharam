@@ -208,9 +208,9 @@ router.get("/admin/dashboard", requireAuth("admin"), async (_req, res) => {
     prisma.captain.aggregate({ where: { balanceFils: { gt: 0 } }, _sum: { balanceFils: true }, _count: true }),
     prisma.captain.aggregate({ where: { balanceFils: { lt: 0 } }, _sum: { balanceFils: true }, _count: true })
   ]);
-  // The floor for the next Thursday charge: every active captain pays it in full, even below zero.
+  // The floor for the next Thursday charge: every active captain in the group pays it in full, even below zero.
   const floorCaptains = settings.groupFloorFils > 0
-    ? await prisma.captain.count({ where: { status: "ACTIVE" } })
+    ? await prisma.captain.count({ where: { status: "ACTIVE", removedFromGroupAt: null } })
     : 0;
   const reservedFloorFils = floorCaptains * settings.groupFloorFils;
   // The last weekly charge, so the admin sees what was actually deducted.

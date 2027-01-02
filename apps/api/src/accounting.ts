@@ -1,5 +1,6 @@
 import { JobCategory, JobStatus, LedgerType, Prisma, ReplyStatus } from "@prisma/client";
 import { prisma } from "./db";
+import { getGroupMembers } from "./whatsapp-client";
 import { requiredCaptainReplyBalanceFils } from "./money";
 
 type ProcessResult =
@@ -517,6 +518,11 @@ function describeJobPrice(riderPriceDinars: number, orderPriceDinars: number): s
 export async function chargeWeeklyFloor(): Promise<void> {
   const now = new Date();
   const weekKey = getJordanWeekKey(now);
+  if (await prisma.weeklyFloorCharge.findUnique({ where: { weekKey } })) return;
+  // Only captains who are in the WhatsApp group pay the floor. Without a member list the charge waits for the next run.
+  const members = await getGroupMembers(true);
+  const memberPhones = new Set(members.map((member) => member.phone).filter((phone): phone is string => Boolean(phone)));
+  if (memberPhones.size < 20) throw new Error(`Weekly floor postponed: only ${memberPhones.size} group members with a phone were read.`);
   await prisma.$transaction(async (tx) => {
     const settings = await tx.appSettings.findUnique({ where: { id: "default" } });
     if (!settings || settings.groupFloorFils <= 0) return;
@@ -525,11 +531,11 @@ export async function chargeWeeklyFloor(): Promise<void> {
     if (existing) return;
 
     const captains = await tx.captain.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", phone: { in: [...memberPhones] } },
       select: { id: true, balanceFils: true }
     });
     for (const captain of captains) {
-      // Every active captain pays the full floor, even when it takes the balance below zero.
+      // Every active captain in the group pays the full floor, even when it takes the balance below zero.
       const floorChargeFils = settings.groupFloorFils;
       const updated = await tx.captain.update({
         where: { id: captain.id },
